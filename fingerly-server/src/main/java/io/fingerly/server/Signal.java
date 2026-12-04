@@ -247,4 +247,7 @@ public final class Signal {
 
     /** Group and detector: a managed Android work profile or secondary user profile without cloner indicators. */
     public static final String SECONDARY_USER_PROFILE = "secondary_user_profile";
+
+    /** Group and detector: an app inside a hidden, separately locked Android profile. */
+    public static final String PRIVATE_PROFILE = "private_profile";
 }
