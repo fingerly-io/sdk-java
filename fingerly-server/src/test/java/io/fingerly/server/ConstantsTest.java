@@ -45,7 +45,7 @@ class ConstantsTest {
             "attestation_downgrade", "repeated_reinstall", "device_activity_high",
             "device_activity_very_high", "play_device_integrity_failed", "play_app_unrecognized",
             "attestation_failed", "report_incomplete", "probe_errors", "custom_root_ca",
-            "secondary_user_profile");
+            "secondary_user_profile", "private_profile");
 
     /** Every group the server reports stored event triggers under. */
     private static final List<String> SERVER_GROUPS = Arrays.asList(
@@ -56,7 +56,7 @@ class ConstantsTest {
             "identity_obfuscated", "developer_tools", "remote_control", "bot", "high_activity", "incognito_mode",
             "privacy_settings", "embedded_web_view", "active_call", "attestation_missing",
             "attestation_failed", "device_inconsistent", "report_incomplete", "custom_root_ca",
-            "secondary_user_profile");
+            "secondary_user_profile", "private_profile");
 
     /** Reads a constants class as name to value, failing on anything that is not a String constant. */
     private static Map<String, String> constants(Class<?> type) {
@@ -95,7 +95,7 @@ class ConstantsTest {
     void signalCoversEveryServerDetectorAndGroup() {
         Set<String> expected = new HashSet<>(SERVER_DETECTORS);
         expected.addAll(SERVER_GROUPS);
-        assertEquals(75, expected.size());
+        assertEquals(76, expected.size());
         assertConstants(Signal.class, expected.toArray(new String[0]));
     }
 
