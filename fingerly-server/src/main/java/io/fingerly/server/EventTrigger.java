@@ -59,20 +59,14 @@ public final class EventTrigger {
             SIGNAL_SECONDARY_USER_PROFILE);
 
     private String signal;
-    private String group;
     private int weight;
     private String confidence;
 
     EventTrigger() {}
 
-    /** The signal or signal group, such as {@code vpn}, {@code tampering} or {@code attestation_failed}. See {@link Signal}. */
+    /** The signal group, such as {@code vpn}, {@code tampering} or {@code attestation_failed}. The individual detectors are in the archived document's {@code risk.triggers}. See {@link Signal}. */
     public String getSignal() {
         return signal;
-    }
-
-    /** Optional group identifier when returned alongside a raw signal. */
-    public String getGroup() {
-        return group;
     }
 
     /** The group's combined weight in this score. */
