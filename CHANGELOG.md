@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.3
+
+- `EventTrigger.getGroup()` is removed: event reads never send it, so it was
+  always null. `getSignal()` is the signal group; the detectors are in the
+  archived document's `risk.triggers`.
+
 ## 0.5.2
 
 - Names the Android `private_profile` signal: the app runs in a private or
