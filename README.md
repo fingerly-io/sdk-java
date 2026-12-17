@@ -35,12 +35,12 @@ Java 11 or newer, and Kotlin and Scala through the same artifacts. Releases are 
 <dependency>
   <groupId>io.fingerly</groupId>
   <artifactId>fingerly-server</artifactId>
-  <version>0.5.4</version>
+  <version>0.6.0</version>
 </dependency>
 ```
 
 ```kotlin
-implementation("io.fingerly:fingerly-server:0.5.4")
+implementation("io.fingerly:fingerly-server:0.6.0")
 ```
 
 For the proxy, add the adapter for your stack as well (see [Artifacts](#artifacts)).
@@ -230,13 +230,18 @@ The string fields with a fixed set of values have a class of constants each, hol
 | `Signal` | `EventTrigger.getSignal()` (signal groups, such as `Signal.VPN`) and the archived document's `risk.triggers[].signal` (detectors, such as `Signal.VPN_PUBLIC`) |
 | `SuspectLevel` | `Event.getSuspectLevel()` and `EventListParams.Builder.level()` |
 | `Confidence` | `EventTrigger.getConfidence()` |
-| `EventState`, `Environment`, `Platform` | `Event.getState()`, `getEnvironment()`, `getPlatform()` |
+| `EventState`, `Environment`, `Platform`, `SdkPlatform` | `Event.getState()`, `getEnvironment()`, `getPlatform()`, `getSdkPlatform()` |
+| `Browser`, `OperatingSystem` | `Event.getAgent()`, `getOs()`. `getAgent()` names apps, crawlers, AI agents and tools too, so keep a default branch |
 | `AnonymityNetwork`, `DeviceKind`, `VisitorKind` | `Event.getAnonymityNetwork()`, `getDeviceKind()`, `getVisitorKind()`, and `EventListParams.Builder.kind()` |
 | `AiPurpose`, `AiRuntime` | `AiAgent.getPurpose()` (and `EventListParams.Builder.aiPurpose()`), `getRuntime()` |
 | `AiVerificationMethod`, `AiVerificationResult` | `AiVerification.getMethod()`, `getResult()` |
 | `AttestationState`, `AttestationStatus`, `AttestSkippedReason` | the archived document's `attestation.state`, `attestation.status` and `attestation.attest_skipped` |
 | `VerifyReason` | `VerifyResult.getReason()` |
+| `RiskSource` | The archived document's `risk.source` |
+| `RateLimitScope` | `FingerlyApiException.getRateLimitScope()`, and `scope` in an `identification.refused` webhook |
 | `WebhookEventType`, `WebhookEnvironment` | `WebhookEvent.getType()`, `getEnvironment()` |
+| `RefusalReason` | `reason` in an `identification.refused` webhook |
+| `BillingStatus` | `previous_status` and `current_status` in a `billing.status_changed` webhook |
 
 ```java
 boolean suppressed = event.getTriggers().stream()
@@ -485,7 +490,7 @@ The proxy key (`fly_px_{production|staging|development}_…`) is required: `buil
 
 Incoming headers follow the sanitize-and-restore sequence: all incoming `X-Fingerly-*`, `Cookie` and `Authorization` headers are stripped, restoring `X-Fingerly-SDK-Platform` only if it matches an exact lowercase native or bridge platform (`ios`, `android`, `react-native`, `react-native-ios`, `react-native-android`, `flutter`, `flutter-ios`, `flutter-android`, `lynx-ios`, `lynx-android`, `capacitor`, `kotlin-multiplatform`). When both `Origin` and a validated `X-Fingerly-SDK-Platform` are absent, the request is rejected locally with `400` (`missing_origin`), and `X-Fingerly-Origin` is never synthesized from `Host`, `Referer` or the request URL. A request carries one channel upstream: with an `Origin`, the proxy sends `X-Fingerly-Origin` and drops the platform header, as the API does on a direct call; without one, it sends the validated `X-Fingerly-SDK-Platform`.
 
-Alongside verified proxy metadata (`X-Fingerly-Host` included), only `Content-Type`, `X-Api-Key`, `User-Agent`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*` and the Web Bot Auth `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes) are forwarded; customer cookies and authorization headers never are, and a visitor header that could not be forwarded is dropped. The proxy reports itself upstream as `java/0.5.4`, which the dashboard shows per proxy.
+Alongside verified proxy metadata (`X-Fingerly-Host` included), only `Content-Type`, `X-Api-Key`, `User-Agent`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*` and the Web Bot Auth `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes) are forwarded; customer cookies and authorization headers never are, and a visitor header that could not be forwarded is dropped. The proxy reports itself upstream as `java/0.6.0`, which the dashboard shows per proxy.
 
 Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After` are relayed back, plus `Cache-Control: no-store`, so nothing on the response names Fingerly. The answer is read whole before anything is relayed, so a truncated one is never passed on as a success.
 
