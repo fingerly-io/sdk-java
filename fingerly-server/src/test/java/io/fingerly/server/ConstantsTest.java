@@ -86,7 +86,7 @@ class ConstantsTest {
         assertEquals(expected.length, constants.size(), type.getSimpleName() + " has a duplicate");
         constants.forEach((name, value) -> {
             String derived = value.isEmpty() ? "OK" : value.toUpperCase(Locale.ROOT)
-                    .replace('.', '_');
+                    .replaceAll("[. -]", "_");
             assertEquals(derived, name, type.getSimpleName() + "." + name);
         });
     }
@@ -119,6 +119,22 @@ class ConstantsTest {
         assertConstants(Platform.class, "web", "android", "ios");
         assertConstants(AnonymityNetwork.class, "tor", "relay", "vpn", "proxy", "hosting");
         assertConstants(DeviceKind.class, "desktop", "mobile", "tablet", "server");
+        assertConstants(Browser.class,
+                "Brave", "Chrome", "DuckDuckGo", "Edge", "Firefox", "Opera", "Safari", "Samsung Internet",
+                "Vivaldi", "Yandex Browser");
+        assertConstants(OperatingSystem.class, "Android", "ChromeOS", "iOS", "Linux", "macOS", "Windows");
+        assertConstants(SdkPlatform.class,
+                "web", "ios", "android", "react-native-ios", "react-native-android", "flutter-ios",
+                "flutter-android", "lynx-ios", "lynx-android");
+        assertConstants(RiskSource.class, "key", "organization", "default");
+        assertConstants(RefusalReason.class,
+                "expired_key", "revoked_key", "origin_not_allowed", "secret_key_in_app",
+                "app_not_configured", "app_not_allowed", "organization_suspended", "billing_blocked",
+                "no_credit", "rate_limited");
+        assertConstants(RateLimitScope.class,
+                "key", "organization", "organization_nonproduction", "organization_reserve",
+                "project_share", "address", "daily");
+        assertConstants(BillingStatus.class, "free", "active", "past_due", "blocked");
         assertConstants(VisitorKind.class, "human", "ai_bot", "automation", "search_crawler", "unknown");
         assertConstants(AiPurpose.class, "training", "search", "user_fetch", "agent");
         assertConstants(AiRuntime.class, "provider_cloud", "hosted_browser", "user_device");
