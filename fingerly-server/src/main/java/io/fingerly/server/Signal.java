@@ -212,6 +212,9 @@ public final class Signal {
     /** Detector: a private browsing window. */
     public static final String INCOGNITO = "incognito";
 
+    /** Detector: one of many private visits that look alike. */
+    public static final String PRIVATE_RECURRENCE = "private_recurrence";
+
     /** Group and detector: hardened privacy settings. Ships at weight zero. */
     public static final String PRIVACY_SETTINGS = "privacy_settings";
 

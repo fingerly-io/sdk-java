@@ -37,7 +37,7 @@ class ConstantsTest {
             "residential_proxy_high_confidence", "vpn_public", "vpn_relay",
             "vpn_mobile", "vpn_os_mismatch", "vpn_low_confidence", "vpn_medium_confidence",
             "vpn_high_confidence", "ip_blocklist_email_spam", "ip_blocklist_attack_source",
-            "ip_abuser", "datacenter_ip", "bogon_ip", "anycast_ip", "incognito", "bad_bot",
+            "ip_abuser", "datacenter_ip", "bogon_ip", "anycast_ip", "incognito", "private_recurrence", "bad_bot",
             "ai_spoofed", "automation", "fetch_metadata_missing", "web_ticket_missing", "web_ticket_invalid",
             "antidetect_browser", "virtual_machine", "fingerprint_suppressed", "identity_obfuscated", "privacy_settings",
             "embedded_web_view", "remote_control", "emulator", "root_apps", "bootloader_unlocked", "app_cloner",
@@ -95,7 +95,7 @@ class ConstantsTest {
     void signalCoversEveryServerDetectorAndGroup() {
         Set<String> expected = new HashSet<>(SERVER_DETECTORS);
         expected.addAll(SERVER_GROUPS);
-        assertEquals(76, expected.size());
+        assertEquals(77, expected.size());
         assertConstants(Signal.class, expected.toArray(new String[0]));
     }
 
