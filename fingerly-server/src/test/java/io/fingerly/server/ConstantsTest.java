@@ -121,7 +121,7 @@ class ConstantsTest {
         assertConstants(DeviceKind.class, "desktop", "mobile", "tablet", "server");
         assertConstants(Browser.class,
                 "Brave", "Chrome", "DuckDuckGo", "Edge", "Firefox", "Opera", "Safari", "Samsung Internet",
-                "Vivaldi", "Yandex Browser");
+                "Tor Browser", "Vivaldi", "Yandex Browser");
         assertConstants(OperatingSystem.class, "Android", "ChromeOS", "iOS", "Linux", "macOS", "Windows");
         assertConstants(SdkPlatform.class,
                 "web", "ios", "android", "react-native-ios", "react-native-android", "flutter-ios",

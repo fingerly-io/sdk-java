@@ -20,7 +20,7 @@ public final class Browser {
     /** Edge. */
     public static final String EDGE = "Edge";
 
-    /** Firefox. Tor Browser presents itself as Firefox. */
+    /** Firefox, and Tor Browser on Android, which presents itself as Firefox. */
     public static final String FIREFOX = "Firefox";
 
     /** Opera. */
@@ -31,6 +31,9 @@ public final class Browser {
 
     /** Samsung Internet. */
     public static final String SAMSUNG_INTERNET = "Samsung Internet";
+
+    /** Tor Browser. Its version is that of the Firefox it is built on. */
+    public static final String TOR_BROWSER = "Tor Browser";
 
     /** Vivaldi, when its user lets it name itself. */
     public static final String VIVALDI = "Vivaldi";
