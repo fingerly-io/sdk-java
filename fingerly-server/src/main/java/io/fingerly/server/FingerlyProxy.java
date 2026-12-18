@@ -86,8 +86,8 @@ public final class FingerlyProxy {
             "Sec-CH-UA-Platform");
 
     /**
-     * Web Bot Auth headers an AI agent's browser signs the request with,
-     * forwarded when present, safe and at most
+     * The {@code Signature}, {@code Signature-Input} and
+     * {@code Signature-Agent} headers, forwarded when present, safe and at most
      * {@link #MAX_SIGNATURE_HEADER_BYTES}. The API ignores a longer one, so it
      * is dropped here rather than refused.
      */
@@ -96,7 +96,7 @@ public final class FingerlyProxy {
             "Signature-Input",
             "Signature-Agent");
 
-    /** The longest Web Bot Auth header value forwarded, in bytes. */
+    /** The longest {@code Signature} header value forwarded, in bytes. */
     private static final int MAX_SIGNATURE_HEADER_BYTES = 4096;
 
     /** Exact native/bridge SDK platform identifiers restored after stripping x-fingerly-*. */

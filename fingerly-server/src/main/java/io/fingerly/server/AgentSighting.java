@@ -44,8 +44,9 @@ public final class AgentSighting {
 
     /**
      * The seconds the API allows this answer to be reused for the exact same
-     * user agent, address and {@code Signature-Agent}; 0 for a signed request,
-     * which is checked every time, and for a request the server could not use.
+     * user agent, address and {@code Signature-Agent}; 0 for a request carrying
+     * {@code Signature} and {@code Signature-Input}, and for a request the
+     * server could not use.
      */
     public long getTtl() {
         return ttl;
@@ -72,8 +73,8 @@ public final class AgentSighting {
 
     /**
      * Present when {@link #getVisitorKind()} is {@link VisitorKind#AI_BOT}:
-     * who operates the agent, what its traffic is for, and how far its claim
-     * was checked. Empty when the answer lacks a field the API always sends,
+     * who operates the agent, what its traffic is for, and whether its claim
+     * was confirmed. Empty when the answer lacks a field the API always sends,
      * so no getter of a present agent returns null.
      */
     public Optional<AiAgent> getAi() {

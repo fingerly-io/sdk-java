@@ -51,12 +51,12 @@
   `close()` sends what is still waiting. `fingerly.agents().reportSightings(...)`
   is the raw call.
 - `Event.getAi()` reads the AI agent behind an `ai_bot` event: its name,
-  provider, purpose, runtime, whether it named itself, and how its identity
-  was verified, with the `AiPurpose`, `AiRuntime`, `AiVerificationMethod` and
+  provider, purpose, runtime, whether it named itself, and whether its
+  identity was confirmed, with the `AiPurpose`, `AiRuntime`, `AiVerificationMethod` and
   `AiVerificationResult` constants.
 - `EventListParams.Builder` filters the event list by `kind()`, `aiProvider()`
   and `aiPurpose()`.
-- `FingerlyProxy` and its adapters forward the Web Bot Auth `Signature`,
+- `FingerlyProxy` and its adapters forward the `Signature`,
   `Signature-Input` and `Signature-Agent` headers, each dropped when over
   4096 bytes.
 - `FingerlyApiException.getRateLimitScope()` names the limit behind a `429`.
@@ -81,7 +81,7 @@
   (a `DeferredResult` holding a `Callable`), and a filter mapped to the
   `ASYNC`, `ERROR`, `FORWARD` or `INCLUDE` dispatcher types reports nothing
   twice.
-- A `User-Agent`, `Host` or Web Bot Auth header that arrived as UTF-8 is
+- A `User-Agent`, `Host` or `Signature` header that arrived as UTF-8 is
   reported and keyed as UTF-8, although servlet containers and Netty decode
   header bytes as ISO-8859-1.
 - `AgentSightings` never sends an item the API would refuse, with its whole

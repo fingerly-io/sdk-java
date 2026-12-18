@@ -197,7 +197,7 @@ public final class Signal {
     /** Detector: a client that says it is not a browser, or a known bad crawler. */
     public static final String BAD_BOT = "bad_bot";
 
-    /** Detector: a client that names a known AI agent and arrives from outside the addresses that agent's operator publishes. */
+    /** Detector: a client that names a known AI agent but does not come from that agent's operator. */
     public static final String AI_SPOOFED = "ai_spoofed";
 
     /** Detector: a browser report without {@code Sec-Fetch-*} headers from a browser that always sends them. */

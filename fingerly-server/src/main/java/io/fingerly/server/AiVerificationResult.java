@@ -9,12 +9,12 @@ public final class AiVerificationResult {
 
     private AiVerificationResult() {}
 
-    /** The claim held. */
+    /** Confirmed to come from the operator it names. */
     public static final String PASS = "pass";
 
-    /** The claim was checked and did not hold. */
+    /** The name is borrowed: the request did not come from that operator. */
     public static final String FAIL = "fail";
 
-    /** No check was made. */
+    /** It could not be confirmed; the name is only the client's claim. */
     public static final String NOT_ATTEMPTED = "not_attempted";
 }

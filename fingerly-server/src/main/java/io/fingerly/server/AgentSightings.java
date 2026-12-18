@@ -63,7 +63,7 @@ import java.util.function.Supplier;
  * }</pre>
  *
  * <p>The SDK never classifies a request itself: it forwards the user agent,
- * the address, the host, the method and the Web Bot Auth headers, and the API
+ * the address, the host, the method and the {@code Signature} headers, and the API
  * decides. It never sends the path, the query string, cookies,
  * {@code Authorization}, any other header, the body or the response, and
  * never logs any of what it sends.
@@ -349,8 +349,9 @@ public final class AgentSightings implements AutoCloseable {
      * {@link AgentSighting#UNKNOWN} when nothing unexpired is remembered for
      * the request's user agent, address and {@code Signature-Agent}, when the
      * request cannot be reported (no usable client address, or a
-     * {@code User-Agent} or method over 4096 bytes), and for a signed request, which the
-     * API checks every time. Treat {@code UNKNOWN} as "serve as usual".
+     * {@code User-Agent} or method over 4096 bytes), and for a request carrying
+     * {@code Signature} and {@code Signature-Input}, which is never remembered.
+     * Treat {@code UNKNOWN} as "serve as usual".
      *
      * @param request the request, as an adapter describes it
      */
@@ -544,7 +545,7 @@ public final class AgentSightings implements AutoCloseable {
         if (address == null) {
             return null;
         }
-        // An over-long host is left out: the API reads it only for Web Bot Auth.
+        // An over-long host is left out of the item, not the whole request.
         String host = text(request.header("Host"));
         return new Observation(userAgent, address,
                 utf8Length(host) > MAX_HEADER_BYTES ? null : host,

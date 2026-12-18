@@ -6,16 +6,12 @@ import java.util.Optional;
  * The AI agent behind an event whose {@link Event#getVisitorKind()} is
  * {@link VisitorKind#AI_BOT}.
  *
- * <p>The agent is named by a Web Bot Auth signature when the request carried
- * one, otherwise by its user agent. {@link #getVerification()} says how far
- * that was checked: {@link AiVerificationMethod#SIGNATURE} (the operator's
- * published key signed the request) or {@link AiVerificationMethod#IP_LIST}
- * (the address is inside the operator's published ranges), with result
- * {@link AiVerificationResult#PASS}, {@link AiVerificationResult#FAIL} (the
- * name was borrowed), or {@link AiVerificationResult#NOT_ATTEMPTED} with
- * method {@link AiVerificationMethod#NONE} (the operator publishes nothing to
- * check against, or it could not be checked; the name is then only the
- * client's claim).
+ * <p>The verification result is {@link AiVerificationResult#PASS} (confirmed
+ * to come from the operator it names), {@link AiVerificationResult#FAIL} (the
+ * name is borrowed: the request did not come from that operator) or
+ * {@link AiVerificationResult#NOT_ATTEMPTED} with method
+ * {@link AiVerificationMethod#NONE} (it could not be confirmed; the name is
+ * only the client's claim). The method names which check confirmed it.
  *
  * <p>Code compares {@link #getId()} with {@link AiAgentId} and
  * {@link #getProvider()} with {@link AiProvider}; {@link #getName()} and
@@ -122,7 +118,7 @@ public final class AiAgent {
         return runtime;
     }
 
-    /** True when the agent named itself, in its user agent or a signature. */
+    /** True when the agent named itself. */
     public boolean isDeclared() {
         return declared;
     }

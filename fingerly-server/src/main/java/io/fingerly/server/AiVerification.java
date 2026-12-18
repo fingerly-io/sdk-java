@@ -1,6 +1,6 @@
 package io.fingerly.server;
 
-/** How an {@link AiAgent}'s claimed identity was checked, and what that found. */
+/** Whether an {@link AiAgent}'s claimed identity was confirmed, and by which check. */
 public final class AiVerification {
 
     private String method;

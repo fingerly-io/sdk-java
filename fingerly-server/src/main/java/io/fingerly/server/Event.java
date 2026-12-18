@@ -251,9 +251,8 @@ public final class Event {
      * The AI agent behind the event, present only when
      * {@link #getVisitorKind()} is {@link VisitorKind#AI_BOT}.
      *
-     * <p>The agent is named by a Web Bot Auth signature when the request
-     * carried one, otherwise by its user agent; see
-     * {@link AiAgent#getVerification()} for how far that was checked.
+     * <p>See {@link AiAgent#getVerification()} for whether its claim was
+     * confirmed.
      * Empty too when the answer lacks a field the API always sends, so no
      * getter of a present agent returns null.
      */
