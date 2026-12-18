@@ -23,7 +23,7 @@ public final class Signal {
 
     private Signal() {}
 
-    /** Group and detector: a published Tor exit node. */
+    /** Group and detector: a Tor exit node. */
     public static final String TOR = "tor";
 
     /** Group: a declared datacenter proxy or an unexplained datacenter address. */
@@ -140,7 +140,7 @@ public final class Signal {
     /** Detector: an app running under a cloning framework. */
     public static final String APP_CLONER = "app_cloner";
 
-    /** Detector: an app Google Play does not recognise, or signed by a certificate the key does not allow. */
+    /** Detector: an app Google Play does not recognise, or one the key does not allow. */
     public static final String PLAY_APP_UNRECOGNIZED = "play_app_unrecognized";
 
     /** Group and detector: a device that looks mass-provisioned or reset-fresh. */
