@@ -18,7 +18,8 @@ class AgentsServiceTest {
 
     private static final String ANSWER =
             "{\"rules_version\":\"r1\",\"items\":[{\"ttl\":900,\"visitor_kind\":\"ai_bot\","
-                    + "\"agent\":\"GPTBot\",\"ai\":{\"name\":\"GPTBot\",\"provider\":\"OpenAI\","
+                    + "\"agent\":\"GPTBot\",\"ai\":{\"id\":\"gptbot\",\"name\":\"GPTBot\","
+                    + "\"provider\":\"openai\",\"provider_name\":\"OpenAI\","
                     + "\"purpose\":\"training\",\"runtime\":\"provider_cloud\",\"declared\":true,"
                     + "\"verification\":{\"method\":\"ip_list\",\"result\":\"pass\"}}}]}";
 
@@ -177,10 +178,12 @@ class AgentsServiceTest {
 
     @Test
     void anAiAgentMissingAFieldIsAbsentSoItsGettersNeverReturnNull() {
-        String complete = "\"name\":\"GPTBot\",\"provider\":\"OpenAI\",\"purpose\":\"training\","
-                + "\"runtime\":\"provider_cloud\",\"declared\":true";
+        String complete = "\"id\":\"gptbot\",\"name\":\"GPTBot\",\"provider\":\"openai\","
+                + "\"provider_name\":\"OpenAI\",\"purpose\":\"training\",\"runtime\":\"provider_cloud\",\"declared\":true";
         String[] broken = {
             "{\"name\":null,\"provider\":null,\"purpose\":null,\"runtime\":null,\"verification\":null}",
+            "{" + complete.replace("\"provider_name\":\"OpenAI\",", "")
+                    + ",\"verification\":{\"method\":\"ip_list\",\"result\":\"pass\"}}",
             "{" + complete + "}",
             "{" + complete + ",\"verification\":null}",
             "{" + complete + ",\"verification\":{\"method\":null,\"result\":\"pass\"}}",
@@ -197,6 +200,9 @@ class AgentsServiceTest {
         AiAgent ai = AgentsService.decode(ANSWER.getBytes(java.nio.charset.StandardCharsets.UTF_8))
                 .getItems().get(0).getAi().orElseThrow();
         assertEquals("GPTBot", ai.getName());
+        assertEquals(AiAgentId.GPTBOT, ai.getId().orElseThrow());
+        assertEquals(AiProvider.OPENAI, ai.getProvider().orElseThrow());
+        assertEquals("OpenAI", ai.getProviderName());
         assertEquals(AiVerificationResult.PASS, ai.getVerification().getResult());
     }
 

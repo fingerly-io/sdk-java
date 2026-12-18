@@ -1,5 +1,7 @@
 package io.fingerly.server;
 
+import java.util.Optional;
+
 /**
  * The AI agent behind an event whose {@link Event#getVisitorKind()} is
  * {@link VisitorKind#AI_BOT}.
@@ -15,17 +17,37 @@ package io.fingerly.server;
  * check against, or it could not be checked; the name is then only the
  * client's claim).
  *
- * <p>{@link #getPurpose()}, {@link #getRuntime()} and the verification values
- * are plain strings, so a value the API adds later still decodes.
+ * <p>Code compares {@link #getId()} with {@link AiAgentId} and
+ * {@link #getProvider()} with {@link AiProvider}; {@link #getName()} and
+ * {@link #getProviderName()} are display text and can change. The identifier
+ * is the agent's claim, so a decision to let an agent in also checks that the
+ * verification result is {@link AiVerificationResult#PASS}:
  *
- * <p>Every getter of an {@code AiAgent} you are handed returns a value, never
- * null: an answer missing any of them is not passed on as an AI agent, so
+ * <pre>{@code
+ * event.getAi().ifPresent(ai -> {
+ *     if (AiAgentId.CHATGPT_AGENT.equals(ai.getId().orElse(null))
+ *             && AiVerificationResult.PASS.equals(ai.getVerification().getResult())) {
+ *         // OpenAI's agent, verified
+ *     }
+ * });
+ * }</pre>
+ *
+ * <p>{@link #getId()}, {@link #getProvider()}, {@link #getPurpose()},
+ * {@link #getRuntime()} and the verification values are plain strings, so a
+ * value the API adds later still decodes.
+ *
+ * <p>No getter of an {@code AiAgent} you are handed returns null: an answer
+ * missing a field the API always sends is not passed on as an AI agent, so
  * {@link Event#getAi()} and {@link AgentSighting#getAi()} are then empty.
+ * {@link #getId()} and {@link #getProvider()} are empty when the agent did
+ * not name itself.
  */
 public final class AiAgent {
 
+    private String id;
     private String name;
     private String provider;
+    private String providerName;
     private String purpose;
     private String runtime;
     private boolean declared;
@@ -38,7 +60,7 @@ public final class AiAgent {
      * null, so no caller ever reads a null from one.
      */
     static AiAgent complete(AiAgent ai) {
-        if (ai == null || ai.name == null || ai.provider == null || ai.purpose == null
+        if (ai == null || ai.name == null || ai.providerName == null || ai.purpose == null
                 || ai.runtime == null || ai.verification == null
                 || ai.verification.getMethod() == null || ai.verification.getResult() == null) {
             return null;
@@ -46,14 +68,42 @@ public final class AiAgent {
         return ai;
     }
 
-    /** The agent as its operator names it, such as {@code ChatGPT-User} or {@code Claude-User}. */
+    /**
+     * The agent identifier, such as {@code chatgpt-agent} or {@code gptbot};
+     * see {@link AiAgentId}. This is what code compares. Present exactly when
+     * {@link #isDeclared()} is true. It names the agent's claim, so a decision
+     * to let the agent in also checks {@link #getVerification()}.
+     */
+    public Optional<String> getId() {
+        return Optional.ofNullable(id);
+    }
+
+    /**
+     * The agent's display name, such as {@code ChatGPT agent} or
+     * {@code GPTBot}. Display text for people; compare {@link #getId()}
+     * instead.
+     */
     public String getName() {
         return name;
     }
 
-    /** The company that operates the agent, such as {@code OpenAI}, {@code Anthropic} or {@code Google}. */
-    public String getProvider() {
-        return provider;
+    /**
+     * The identifier of the company that operates the agent, such as
+     * {@code openai}, {@code anthropic} or {@code google}; see
+     * {@link AiProvider}. This is what code compares. Present exactly when
+     * {@link #isDeclared()} is true.
+     */
+    public Optional<String> getProvider() {
+        return Optional.ofNullable(provider);
+    }
+
+    /**
+     * The display name of the company that operates the agent, such as
+     * {@code OpenAI} or {@code Mistral AI}. Display text for people; compare
+     * {@link #getProvider()} instead.
+     */
+    public String getProviderName() {
+        return providerName;
     }
 
     /**
@@ -84,6 +134,6 @@ public final class AiAgent {
 
     @Override
     public String toString() {
-        return "AiAgent[name=" + name + ", provider=" + provider + ", purpose=" + purpose + "]";
+        return "AiAgent[id=" + id + ", name=" + name + ", provider=" + provider + ", purpose=" + purpose + "]";
     }
 }

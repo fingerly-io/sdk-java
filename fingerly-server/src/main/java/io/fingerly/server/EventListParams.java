@@ -29,6 +29,7 @@ public final class EventListParams {
     private final String visitor;
     private final String level;
     private final String kind;
+    private final String aiAgent;
     private final String aiProvider;
     private final String aiPurpose;
 
@@ -40,6 +41,7 @@ public final class EventListParams {
         this.visitor = builder.visitor;
         this.level = builder.level;
         this.kind = builder.kind;
+        this.aiAgent = builder.aiAgent;
         this.aiProvider = builder.aiProvider;
         this.aiPurpose = builder.aiPurpose;
     }
@@ -77,6 +79,9 @@ public final class EventListParams {
         if (kind != null) {
             parts.add("kind=" + encode(kind));
         }
+        if (aiAgent != null) {
+            parts.add("ai_agent=" + encode(aiAgent));
+        }
         if (aiProvider != null) {
             parts.add("ai_provider=" + encode(aiProvider));
         }
@@ -99,6 +104,7 @@ public final class EventListParams {
         private String visitor;
         private String level;
         private String kind;
+        private String aiAgent;
         private String aiProvider;
         private String aiPurpose;
 
@@ -164,9 +170,20 @@ public final class EventListParams {
         }
 
         /**
-         * Restrict it to AI agents from one operator, exactly as events name
-         * it in {@link AiAgent#getProvider()}, such as {@code OpenAI}. The
-         * match is case-sensitive.
+         * Restrict it to one AI agent, by its identifier such as
+         * {@code chatgpt-agent}; see {@link AiAgentId}. The server rejects an
+         * identifier it does not know.
+         */
+        public Builder aiAgent(String aiAgent) {
+            this.aiAgent = aiAgent;
+            return this;
+        }
+
+        /**
+         * Restrict it to AI agents from one company, by its identifier such as
+         * {@code openai}, not its display name; see {@link AiProvider}. The
+         * server rejects an identifier it does not know. Set together with
+         * {@link #aiAgent(String)}, both must match.
          */
         public Builder aiProvider(String aiProvider) {
             this.aiProvider = aiProvider;

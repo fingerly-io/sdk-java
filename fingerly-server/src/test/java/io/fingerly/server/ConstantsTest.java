@@ -6,10 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -57,6 +61,37 @@ class ConstantsTest {
             "privacy_settings", "embedded_web_view", "active_call", "attestation_missing",
             "attestation_failed", "device_inconsistent", "report_incomplete", "custom_root_ca",
             "secondary_user_profile", "private_profile");
+
+    /** Every agent identifier in the server's catalogue, in its order. */
+    private static final String[] SERVER_AI_AGENT_IDS = {
+        "gptbot", "oai-searchbot", "chatgpt-user", "chatgpt-agent", "claude-agent", "claude-user",
+        "claude-searchbot", "claudebot", "claude-web", "anthropic-ai", "google-agent",
+        "google-notebooklm", "gemini-deep-research", "google-cloudvertexbot", "perplexity-user",
+        "perplexitybot", "meta-externalfetcher", "meta-externalagent", "meta-webindexer", "amzn-user",
+        "amzn-searchbot", "amazonbot", "mistralai-user", "duckassistbot", "bytespider", "ccbot",
+        "youbot", "diffbot", "cohere-ai", "timpibot", "omgili", "imagesiftbot", "ai2bot", "browserbase",
+    };
+
+    /** Every provider identifier in the server's catalogue, in its order. */
+    private static final String[] SERVER_AI_PROVIDERS = {
+        "openai", "anthropic", "google", "perplexity", "meta", "amazon", "mistral-ai", "duckduckgo",
+        "bytedance", "common-crawl", "you-com", "diffbot", "cohere", "timpi", "webz-io", "imagesift",
+        "allen-institute-for-ai", "browserbase",
+    };
+
+    private static final Path CONTRACT =
+            Path.of(System.getProperty("fingerly.contract.dir", "../contract"));
+
+    /** The enum the contract declares on one property of {@code AIAgentOut}. */
+    private static List<String> aiAgentOutEnum(String property) throws IOException {
+        JsonNode values = Json.MAPPER.readTree(Files.readAllBytes(CONTRACT.resolve("openapi.json")))
+                .path("components").path("schemas").path("AIAgentOut").path("properties")
+                .path(property).path("enum");
+        assertTrue(values.isArray() && values.size() > 0, "AIAgentOut." + property + " declares no enum");
+        List<String> out = new ArrayList<>();
+        values.forEach(value -> out.add(value.asText()));
+        return out;
+    }
 
     /** Reads a constants class as name to value, failing on anything that is not a String constant. */
     private static Map<String, String> constants(Class<?> type) {
@@ -140,6 +175,20 @@ class ConstantsTest {
         assertConstants(AiRuntime.class, "provider_cloud", "hosted_browser", "user_device");
         assertConstants(AiVerificationMethod.class, "signature", "ip_list", "reverse_dns", "none");
         assertConstants(AiVerificationResult.class, "pass", "fail", "not_attempted");
+        assertConstants(AiAgentId.class, SERVER_AI_AGENT_IDS);
+        assertConstants(AiProvider.class, SERVER_AI_PROVIDERS);
+    }
+
+    @Test
+    void aiIdentifiersMatchTheContract() throws IOException {
+        assertEquals(34, SERVER_AI_AGENT_IDS.length);
+        assertEquals(18, SERVER_AI_PROVIDERS.length);
+        assertEquals(aiAgentOutEnum("id"), Arrays.asList(SERVER_AI_AGENT_IDS));
+        assertEquals(aiAgentOutEnum("provider"), Arrays.asList(SERVER_AI_PROVIDERS));
+        assertEquals(new HashSet<>(aiAgentOutEnum("id")),
+                new HashSet<>(constants(AiAgentId.class).values()));
+        assertEquals(new HashSet<>(aiAgentOutEnum("provider")),
+                new HashSet<>(constants(AiProvider.class).values()));
     }
 
     @Test

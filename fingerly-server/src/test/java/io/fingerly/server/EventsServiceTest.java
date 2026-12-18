@@ -106,8 +106,8 @@ class EventsServiceTest {
 
     @Test
     void anAiAgentMissingAFieldIsAbsent() throws IOException {
-        String broken = "\"visitor_kind\":\"ai_bot\",\"ai\":{\"name\":\"GPTBot\",\"provider\":\"OpenAI\","
-                + "\"purpose\":\"training\",\"runtime\":\"provider_cloud\",\"declared\":true,"
+        String broken = "\"visitor_kind\":\"ai_bot\",\"ai\":{\"id\":\"gptbot\",\"name\":\"GPTBot\","
+                + "\"provider\":\"openai\",\"provider_name\":\"OpenAI\",\"purpose\":\"training\",\"runtime\":\"provider_cloud\",\"declared\":true,"
                 + "\"verification\":null},";
         try (FakeApi api = FakeApi.json(200, Fixtures.event(broken))) {
             Event event = client(api).events().get(REQUEST_ID);
@@ -136,13 +136,15 @@ class EventsServiceTest {
                     .visitor("visitor-test")
                     .level("high")
                     .kind(VisitorKind.AI_BOT)
-                    .aiProvider("OpenAI")
+                    .aiAgent(AiAgentId.CHATGPT_AGENT)
+                    .aiProvider(AiProvider.OPENAI)
                     .aiPurpose(AiPurpose.USER_FETCH)
                     .build());
 
             String query = api.first().query;
             assertTrue(query.contains("kind=ai_bot"), query);
-            assertTrue(query.contains("ai_provider=OpenAI"), query);
+            assertTrue(query.contains("ai_agent=chatgpt-agent"), query);
+            assertTrue(query.contains("ai_provider=openai"), query);
             assertTrue(query.contains("ai_purpose=user_fetch"), query);
             assertTrue(query.contains("from=2026-09-01T08%3A30%3A00Z"), query);
             assertTrue(query.contains("to=2026-09-02T08%3A30%3A00Z"), query);

@@ -133,7 +133,11 @@ class ContractTest {
             AiAgent ai = event.getAi().orElseThrow();
             assertEquals(want.path("name").asText(), ai.getName());
             assertEquals("ChatGPT-User", ai.getName());
-            assertEquals("OpenAI", ai.getProvider());
+            assertEquals(want.path("id").asText(), ai.getId().orElseThrow());
+            assertEquals(AiAgentId.CHATGPT_USER, ai.getId().orElseThrow());
+            assertEquals(AiProvider.OPENAI, ai.getProvider().orElseThrow());
+            assertEquals(want.path("provider_name").asText(), ai.getProviderName());
+            assertEquals("OpenAI", ai.getProviderName());
             assertEquals(AiPurpose.USER_FETCH, ai.getPurpose());
             assertEquals(AiRuntime.PROVIDER_CLOUD, ai.getRuntime());
             assertTrue(ai.isDeclared());
@@ -171,7 +175,9 @@ class ContractTest {
             AgentSighting gptBot = result.getItems().get(1);
             assertEquals(VisitorKind.AI_BOT, gptBot.getVisitorKind());
             AiAgent ai = gptBot.getAi().orElseThrow();
-            assertEquals("OpenAI", ai.getProvider());
+            assertEquals(AiAgentId.GPTBOT, ai.getId().orElseThrow());
+            assertEquals(AiProvider.OPENAI, ai.getProvider().orElseThrow());
+            assertEquals("OpenAI", ai.getProviderName());
             assertEquals(AiPurpose.TRAINING, ai.getPurpose());
             assertEquals(AiRuntime.PROVIDER_CLOUD, ai.getRuntime());
             assertEquals(AiVerificationMethod.IP_LIST, ai.getVerification().getMethod());
@@ -180,6 +186,7 @@ class ContractTest {
             assertEquals(0, signed.getTtl());
             assertEquals(AiVerificationMethod.SIGNATURE, signed.getAi().orElseThrow()
                     .getVerification().getMethod());
+            assertEquals(AiAgentId.CHATGPT_AGENT, signed.getAi().orElseThrow().getId().orElseThrow());
             assertEquals(VisitorKind.SEARCH_CRAWLER, result.getItems().get(4).getVisitorKind());
         }
     }
@@ -194,9 +201,39 @@ class ContractTest {
     }
 
     @Test
+    void readsAnUndeclaredAgentWithoutIdOrProvider() throws IOException {
+        ObjectNode body = (ObjectNode) responseNamed("ai_agent").path("body").deepCopy();
+        ObjectNode ai = (ObjectNode) body.path("ai");
+        ai.remove("id");
+        ai.remove("provider");
+        ai.put("declared", false);
+        ai.put("runtime", AiRuntime.USER_DEVICE);
+        try (FakeApi api = FakeApi.json(200, body.toString())) {
+            AiAgent decoded = client(api).events().get("id").getAi().orElseThrow();
+
+            assertFalse(decoded.isDeclared());
+            assertFalse(decoded.getId().isPresent());
+            assertFalse(decoded.getProvider().isPresent());
+            assertEquals(ai.path("name").asText(), decoded.getName());
+            assertEquals(ai.path("provider_name").asText(), decoded.getProviderName());
+        }
+    }
+
+    @Test
+    void dropsAnAgentWithoutProviderName() throws IOException {
+        ObjectNode body = (ObjectNode) responseNamed("ai_agent").path("body").deepCopy();
+        ((ObjectNode) body.path("ai")).remove("provider_name");
+        try (FakeApi api = FakeApi.json(200, body.toString())) {
+            assertFalse(client(api).events().get("id").getAi().isPresent());
+        }
+    }
+
+    @Test
     void readsAiValuesThisSdkDoesNotKnow() throws IOException {
         ObjectNode body = (ObjectNode) responseNamed("ai_agent").path("body").deepCopy();
         ObjectNode ai = (ObjectNode) body.path("ai");
+        ai.put("id", "future-agent");
+        ai.put("provider", "future-provider");
         ai.put("purpose", "future_purpose");
         ai.put("runtime", "future_runtime");
         ((ObjectNode) ai.path("verification"))
@@ -207,6 +244,8 @@ class ContractTest {
 
             assertEquals("future_kind", event.getVisitorKind());
             AiAgent decoded = event.getAi().orElseThrow();
+            assertEquals("future-agent", decoded.getId().orElseThrow());
+            assertEquals("future-provider", decoded.getProvider().orElseThrow());
             assertEquals("future_purpose", decoded.getPurpose());
             assertEquals("future_runtime", decoded.getRuntime());
             assertEquals("future_method", decoded.getVerification().getMethod());

@@ -73,8 +73,8 @@ public final class AgentSighting {
     /**
      * Present when {@link #getVisitorKind()} is {@link VisitorKind#AI_BOT}:
      * who operates the agent, what its traffic is for, and how far its claim
-     * was checked. Empty when the answer lacks one of the agent's fields, so
-     * every getter of a present agent returns a value.
+     * was checked. Empty when the answer lacks a field the API always sends,
+     * so no getter of a present agent returns null.
      */
     public Optional<AiAgent> getAi() {
         return Optional.ofNullable(AiAgent.complete(ai));
