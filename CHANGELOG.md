@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- `AiAgentId.ANCHOR_BROWSER` and `AiProvider.ANCHOR_BROWSER` (`anchor-browser`)
+  name Anchor Browser, a cloud browser that signs the requests of its sessions
+  that turn Web Bot Auth on. Like `AiAgentId.BROWSERBASE`, the identifier names
+  the platform, not the agent driving it.
+
 ## 0.7.0
 
 - `AiAgent.getId()` is the agent identifier, such as `chatgpt-agent`, and

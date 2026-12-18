@@ -115,4 +115,7 @@ public final class AiAgentId {
 
     /** Browserbase, from {@link AiProvider#BROWSERBASE}: the hosted browser platform itself. */
     public static final String BROWSERBASE = "browserbase";
+
+    /** Anchor Browser, from {@link AiProvider#ANCHOR_BROWSER}: the hosted browser platform itself. */
+    public static final String ANCHOR_BROWSER = "anchor-browser";
 }

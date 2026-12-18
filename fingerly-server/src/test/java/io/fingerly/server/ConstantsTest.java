@@ -70,13 +70,14 @@ class ConstantsTest {
         "perplexitybot", "meta-externalfetcher", "meta-externalagent", "meta-webindexer", "amzn-user",
         "amzn-searchbot", "amazonbot", "mistralai-user", "duckassistbot", "bytespider", "ccbot",
         "youbot", "diffbot", "cohere-ai", "timpibot", "omgili", "imagesiftbot", "ai2bot", "browserbase",
+        "anchor-browser",
     };
 
     /** Every provider identifier in the server's catalogue, in its order. */
     private static final String[] SERVER_AI_PROVIDERS = {
         "openai", "anthropic", "google", "perplexity", "meta", "amazon", "mistral-ai", "duckduckgo",
         "bytedance", "common-crawl", "you-com", "diffbot", "cohere", "timpi", "webz-io", "imagesift",
-        "allen-institute-for-ai", "browserbase",
+        "allen-institute-for-ai", "browserbase", "anchor-browser",
     };
 
     private static final Path CONTRACT =
@@ -181,8 +182,8 @@ class ConstantsTest {
 
     @Test
     void aiIdentifiersMatchTheContract() throws IOException {
-        assertEquals(34, SERVER_AI_AGENT_IDS.length);
-        assertEquals(18, SERVER_AI_PROVIDERS.length);
+        assertEquals(35, SERVER_AI_AGENT_IDS.length);
+        assertEquals(19, SERVER_AI_PROVIDERS.length);
         assertEquals(aiAgentOutEnum("id"), Arrays.asList(SERVER_AI_AGENT_IDS));
         assertEquals(aiAgentOutEnum("provider"), Arrays.asList(SERVER_AI_PROVIDERS));
         assertEquals(new HashSet<>(aiAgentOutEnum("id")),
