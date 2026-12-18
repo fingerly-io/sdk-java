@@ -35,12 +35,12 @@ Java 11 or newer, and Kotlin and Scala through the same artifacts. Releases are 
 <dependency>
   <groupId>io.fingerly</groupId>
   <artifactId>fingerly-server</artifactId>
-  <version>0.6.0</version>
+  <version>0.7.0</version>
 </dependency>
 ```
 
 ```kotlin
-implementation("io.fingerly:fingerly-server:0.6.0")
+implementation("io.fingerly:fingerly-server:0.7.0")
 ```
 
 For the proxy, add the adapter for your stack as well (see [Artifacts](#artifacts)).
@@ -129,13 +129,24 @@ Event reads require `fly_sk_{production|staging|development}_…` keys. Requests
 
 `getProjectId()` is the UUID of the Fingerly project the event belongs to, on `get` and on every `list` row; it is null when an older server does not send it.
 
-`getAi()` is present only when `getVisitorKind()` is `VisitorKind.AI_BOT`: an `AiAgent` with the agent's name, provider, purpose, runtime, `isDeclared()` and `getVerification()`, none of which is ever null. The agent is named by a Web Bot Auth signature when the request carried one, otherwise by its user agent. `getVerification()` says how far that was checked: `AiVerificationMethod.SIGNATURE` (the operator's published key signed the request) or `AiVerificationMethod.IP_LIST` (the address is inside the operator's published ranges), with result `AiVerificationResult.PASS`, `AiVerificationResult.FAIL` (the name was borrowed), or `AiVerificationResult.NOT_ATTEMPTED` with method `AiVerificationMethod.NONE` (the operator publishes nothing to check against, or it could not be checked; the name is then only the client's claim). Only clients that run the Fingerly SDK produce events, so crawlers that do not run JavaScript never appear; [AI crawlers on your server](#ai-crawlers-on-your-server) covers those. `EventListParams.Builder` filters on `kind()`, `aiProvider()` (exact and case-sensitive, such as `OpenAI`) and `aiPurpose()`.
+`getAi()` is present only when `getVisitorKind()` is `VisitorKind.AI_BOT`: an `AiAgent` with `getId()`, `getName()`, `getProvider()`, `getProviderName()`, `getPurpose()`, `getRuntime()`, `isDeclared()` and `getVerification()`, none of which is ever null. Code compares `getId()` with `AiAgentId` (such as `AiAgentId.CHATGPT_AGENT`) and `getProvider()` with `AiProvider` (such as `AiProvider.OPENAI`); `getName()` and `getProviderName()` are display text for people, such as `ChatGPT agent` and `OpenAI`. `getId()` and `getProvider()` are `Optional`, present exactly when `isDeclared()` is true. The agent is named by a Web Bot Auth signature when the request carried one, otherwise by its user agent. `getVerification()` says how far that was checked: `AiVerificationMethod.SIGNATURE` (the operator's published key signed the request) or `AiVerificationMethod.IP_LIST` (the address is inside the operator's published ranges), with result `AiVerificationResult.PASS`, `AiVerificationResult.FAIL` (the name was borrowed), or `AiVerificationResult.NOT_ATTEMPTED` with method `AiVerificationMethod.NONE` (the operator publishes nothing to check against, or it could not be checked; the name is then only the client's claim). Only clients that run the Fingerly SDK produce events, so crawlers that do not run JavaScript never appear; [AI crawlers on your server](#ai-crawlers-on-your-server) covers those. `EventListParams.Builder` filters on `kind()`, `aiAgent()` (an agent identifier, such as `AiAgentId.CHATGPT_AGENT`), `aiProvider()` (a provider identifier, such as `AiProvider.OPENAI`, not its display name) and `aiPurpose()`; the server rejects an identifier it does not know.
 
 ```java
 EventPage fetches = fingerly.events().list(EventListParams.builder()
     .kind(VisitorKind.AI_BOT)
     .aiPurpose(AiPurpose.USER_FETCH)
     .build());
+```
+
+An identifier is the agent's claim, so a decision about one agent also checks that verification passed:
+
+```java
+event.getAi().ifPresent(ai -> {
+    if (AiAgentId.CHATGPT_AGENT.equals(ai.getId().orElse(null))
+            && AiVerificationResult.PASS.equals(ai.getVerification().getResult())) {
+        // OpenAI's agent, verified
+    }
+});
 ```
 
 ## Blocking and non-blocking reads
@@ -233,6 +244,7 @@ The string fields with a fixed set of values have a class of constants each, hol
 | `EventState`, `Environment`, `Platform`, `SdkPlatform` | `Event.getState()`, `getEnvironment()`, `getPlatform()`, `getSdkPlatform()` |
 | `Browser`, `OperatingSystem` | `Event.getAgent()`, `getOs()`. `getAgent()` names apps, crawlers, AI agents and tools too, so keep a default branch |
 | `AnonymityNetwork`, `DeviceKind`, `VisitorKind` | `Event.getAnonymityNetwork()`, `getDeviceKind()`, `getVisitorKind()`, and `EventListParams.Builder.kind()` |
+| `AiAgentId`, `AiProvider` | `AiAgent.getId()` (and `EventListParams.Builder.aiAgent()`), `getProvider()` (and `EventListParams.Builder.aiProvider()`) |
 | `AiPurpose`, `AiRuntime` | `AiAgent.getPurpose()` (and `EventListParams.Builder.aiPurpose()`), `getRuntime()` |
 | `AiVerificationMethod`, `AiVerificationResult` | `AiVerification.getMethod()`, `getResult()` |
 | `AttestationState`, `AttestationStatus`, `AttestSkippedReason` | the archived document's `attestation.state`, `attestation.status` and `attestation.attest_skipped` |
@@ -490,7 +502,7 @@ The proxy key (`fly_px_{production|staging|development}_…`) is required: `buil
 
 Incoming headers follow the sanitize-and-restore sequence: all incoming `X-Fingerly-*`, `Cookie` and `Authorization` headers are stripped, restoring `X-Fingerly-SDK-Platform` only if it matches an exact lowercase native or bridge platform (`ios`, `android`, `react-native`, `react-native-ios`, `react-native-android`, `flutter`, `flutter-ios`, `flutter-android`, `lynx-ios`, `lynx-android`, `capacitor`, `kotlin-multiplatform`). When both `Origin` and a validated `X-Fingerly-SDK-Platform` are absent, the request is rejected locally with `400` (`missing_origin`), and `X-Fingerly-Origin` is never synthesized from `Host`, `Referer` or the request URL. A request carries one channel upstream: with an `Origin`, the proxy sends `X-Fingerly-Origin` and drops the platform header, as the API does on a direct call; without one, it sends the validated `X-Fingerly-SDK-Platform`.
 
-Alongside verified proxy metadata (`X-Fingerly-Host` included), only `Content-Type`, `X-Api-Key`, `User-Agent`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*` and the Web Bot Auth `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes) are forwarded; customer cookies and authorization headers never are, and a visitor header that could not be forwarded is dropped. The proxy reports itself upstream as `java/0.6.0`, which the dashboard shows per proxy.
+Alongside verified proxy metadata (`X-Fingerly-Host` included), only `Content-Type`, `X-Api-Key`, `User-Agent`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*` and the Web Bot Auth `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes) are forwarded; customer cookies and authorization headers never are, and a visitor header that could not be forwarded is dropped. The proxy reports itself upstream as `java/0.7.0`, which the dashboard shows per proxy.
 
 Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After` are relayed back, plus `Cache-Control: no-store`, so nothing on the response names Fingerly. The answer is read whole before anything is relayed, so a truncated one is never passed on as a success.
 
@@ -552,7 +564,9 @@ if (answer.isUnknown()) {
 }
 ```
 
-The first request from a crawler is always `UNKNOWN`: it is reported after its response, and the answer is remembered for the requests that follow, for as long as Fingerly allows (`getTtl()`). A signed request (Web Bot Auth) is checked every time and never remembered, so it stays `UNKNOWN` to `lookup`. A request Fingerly could not use is answered `VisitorKind.UNKNOWN` with a ttl of 0, so it is never remembered and stays `UNKNOWN` to `lookup` too; the other requests of the batch are answered as usual. `UNKNOWN`'s visitor kind is empty, so a check like the one above fails open. `getAi()` uses the same `AiAgent`, `AiPurpose`, `AiRuntime`, `AiVerificationMethod` and `AiVerificationResult` values as events.
+This sample is about AI traffic in general, so it decides by purpose. A rule for one agent compares `ai.getId()` with its `AiAgentId` constant and checks that `ai.getVerification().getResult()` is `AiVerificationResult.PASS`, as in [Read events](#read-events).
+
+The first request from a crawler is always `UNKNOWN`: it is reported after its response, and the answer is remembered for the requests that follow, for as long as Fingerly allows (`getTtl()`). A signed request (Web Bot Auth) is checked every time and never remembered, so it stays `UNKNOWN` to `lookup`. A request Fingerly could not use is answered `VisitorKind.UNKNOWN` with a ttl of 0, so it is never remembered and stays `UNKNOWN` to `lookup` too; the other requests of the batch are answered as usual. `UNKNOWN`'s visitor kind is empty, so a check like the one above fails open. `getAi()` uses the same `AiAgent`, `AiAgentId`, `AiProvider`, `AiPurpose`, `AiRuntime`, `AiVerificationMethod` and `AiVerificationResult` values as events.
 
 ### Which responses are reported
 

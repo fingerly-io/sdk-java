@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- `AiAgent.getId()` is the agent identifier, such as `chatgpt-agent`, and
+  `getProvider()` is now the provider identifier, such as `openai`; both are
+  `Optional`, present exactly when the agent named itself. `getName()` and the
+  new `getProviderName()` are display text. Code compares the identifiers with
+  the new `AiAgentId` and `AiProvider` constants, and a decision to let an
+  agent in also checks that verification passed.
+- `EventListParams.Builder.aiAgent()` filters events by agent identifier, and
+  `aiProvider()` now takes a provider identifier, not its display name.
+
 ## 0.6.0
 
 - Names every fixed value that had no constant yet: `Browser`,
