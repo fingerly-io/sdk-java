@@ -135,6 +135,32 @@ class ConstantsTest {
         assertConstants(Signal.class, expected.toArray(new String[0]));
     }
 
+    /** The enum the contract declares on one property of one schema. */
+    private static Set<String> contractEnum(String schema, String property) throws IOException {
+        JsonNode values = Json.MAPPER.readTree(Files.readAllBytes(CONTRACT.resolve("openapi.json")))
+                .path("components").path("schemas").path(schema).path("properties")
+                .path(property).path("enum");
+        assertTrue(values.isArray() && values.size() > 0, schema + "." + property + " declares no enum");
+        Set<String> out = new HashSet<>();
+        values.forEach(value -> out.add(value.asText()));
+        return out;
+    }
+
+    @Test
+    void checkAndTriggerConstantsMatchTheContract() throws IOException {
+        assertEquals(contractEnum("CheckOut", "result"),
+                new HashSet<>(constants(CheckResult.class).values()));
+        assertEquals(contractEnum("CheckOut", "confidence"),
+                new HashSet<>(constants(Confidence.class).values()));
+        assertEquals(contractEnum("EventTriggerOut", "group"), new HashSet<>(SERVER_GROUPS));
+        assertEquals(contractEnum("EventTriggerOut", "confidence"),
+                new HashSet<>(constants(Confidence.class).values()));
+        Set<String> signals = new HashSet<>(constants(Signal.class).values());
+        for (String signal : contractEnum("EventTriggerOut", "signal")) {
+            assertTrue(signals.contains(signal), "no Signal constant for " + signal);
+        }
+    }
+
     @Test
     void serverGroupsMatchTheGroupsFixture() throws IOException {
         Set<String> fixture = new HashSet<>();
