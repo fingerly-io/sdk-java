@@ -2,7 +2,7 @@ package io.fingerly.server;
 
 import java.util.Set;
 
-/** One signal group that contributed to an event's suspect score. */
+/** One signal that contributed to an event's suspect score, with the group it was scored under. */
 public final class EventTrigger {
 
     /** Hardware attestation failed cryptographic, chain, replay or ownership verification. */
@@ -59,17 +59,31 @@ public final class EventTrigger {
             SIGNAL_SECONDARY_USER_PROFILE);
 
     private String signal;
+    private String group;
     private int weight;
     private String confidence;
 
     EventTrigger() {}
 
-    /** The signal group, such as {@code vpn}, {@code tampering} or {@code attestation_failed}. The individual detectors are in the archived document's {@code risk.triggers}. See {@link Signal}. */
+    /**
+     * The signal that fired, such as {@code vpn_public} or {@code tor}.
+     * {@link #getGroup()} is the group it was scored under. See {@link Signal}.
+     */
     public String getSignal() {
         return signal;
     }
 
-    /** The group's combined weight in this score. */
+    /**
+     * The group the signal was scored under, such as {@code vpn}. Several
+     * signals can share one group, and some names are both a signal and a
+     * group, such as {@code device_farm}. See {@link Signal}. Null when the
+     * server did not send one.
+     */
+    public String getGroup() {
+        return group;
+    }
+
+    /** The signal's weight in this score. */
     public int getWeight() {
         return weight;
     }
@@ -81,6 +95,6 @@ public final class EventTrigger {
 
     @Override
     public String toString() {
-        return "EventTrigger[" + signal + "=" + weight + "]";
+        return "EventTrigger[" + (group == null ? "" : group + "/") + signal + "=" + weight + "]";
     }
 }

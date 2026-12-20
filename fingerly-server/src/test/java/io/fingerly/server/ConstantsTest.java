@@ -70,13 +70,14 @@ class ConstantsTest {
         "perplexitybot", "meta-externalfetcher", "meta-externalagent", "meta-webindexer", "amzn-user",
         "amzn-searchbot", "amazonbot", "mistralai-user", "duckassistbot", "bytespider", "ccbot",
         "youbot", "diffbot", "cohere-ai", "timpibot", "omgili", "imagesiftbot", "ai2bot", "browserbase",
+        "anchor-browser",
     };
 
     /** Every provider identifier in the server's catalogue, in its order. */
     private static final String[] SERVER_AI_PROVIDERS = {
         "openai", "anthropic", "google", "perplexity", "meta", "amazon", "mistral-ai", "duckduckgo",
         "bytedance", "common-crawl", "you-com", "diffbot", "cohere", "timpi", "webz-io", "imagesift",
-        "allen-institute-for-ai", "browserbase",
+        "allen-institute-for-ai", "browserbase", "anchor-browser",
     };
 
     private static final Path CONTRACT =
@@ -134,10 +135,46 @@ class ConstantsTest {
         assertConstants(Signal.class, expected.toArray(new String[0]));
     }
 
+    /** The enum the contract declares on one property of one schema. */
+    private static Set<String> contractEnum(String schema, String property) throws IOException {
+        JsonNode values = Json.MAPPER.readTree(Files.readAllBytes(CONTRACT.resolve("openapi.json")))
+                .path("components").path("schemas").path(schema).path("properties")
+                .path(property).path("enum");
+        assertTrue(values.isArray() && values.size() > 0, schema + "." + property + " declares no enum");
+        Set<String> out = new HashSet<>();
+        values.forEach(value -> out.add(value.asText()));
+        return out;
+    }
+
+    @Test
+    void checkAndTriggerConstantsMatchTheContract() throws IOException {
+        assertEquals(contractEnum("CheckOut", "result"),
+                new HashSet<>(constants(CheckResult.class).values()));
+        assertEquals(contractEnum("CheckOut", "confidence"),
+                new HashSet<>(constants(Confidence.class).values()));
+        assertEquals(contractEnum("EventTriggerOut", "group"), new HashSet<>(SERVER_GROUPS));
+        assertEquals(contractEnum("EventTriggerOut", "confidence"),
+                new HashSet<>(constants(Confidence.class).values()));
+        Set<String> signals = new HashSet<>(constants(Signal.class).values());
+        for (String signal : contractEnum("EventTriggerOut", "signal")) {
+            assertTrue(signals.contains(signal), "no Signal constant for " + signal);
+        }
+    }
+
+    @Test
+    void serverGroupsMatchTheGroupsFixture() throws IOException {
+        Set<String> fixture = new HashSet<>();
+        Json.MAPPER.readTree(Files.readAllBytes(CONTRACT.resolve("fixtures.json")))
+                .path("groups").forEach(group -> fixture.add(group.asText()));
+        assertEquals(fixture, new HashSet<>(SERVER_GROUPS));
+    }
+
     @Test
     void closedSetsMatchTheServer() {
         assertConstants(SuspectLevel.class, "low", "medium", "high");
         assertConstants(Confidence.class, "low", "medium", "high");
+        assertConstants(CheckResult.class, "found", "not_found", "not_checked");
+        assertConstants(CheckReason.class, "no_history", "learning", "not_in_report", "not_supported");
         assertConstants(AttestationState.class, "attested", "not_attested", "failed");
         assertConstants(AttestationStatus.class,
                 "verified", "indeterminate", "invalid", "absent", "unconfigured");
@@ -181,8 +218,8 @@ class ConstantsTest {
 
     @Test
     void aiIdentifiersMatchTheContract() throws IOException {
-        assertEquals(34, SERVER_AI_AGENT_IDS.length);
-        assertEquals(18, SERVER_AI_PROVIDERS.length);
+        assertEquals(35, SERVER_AI_AGENT_IDS.length);
+        assertEquals(19, SERVER_AI_PROVIDERS.length);
         assertEquals(aiAgentOutEnum("id"), Arrays.asList(SERVER_AI_AGENT_IDS));
         assertEquals(aiAgentOutEnum("provider"), Arrays.asList(SERVER_AI_PROVIDERS));
         assertEquals(new HashSet<>(aiAgentOutEnum("id")),

@@ -63,4 +63,7 @@ public final class AiProvider {
 
     /** Browserbase. */
     public static final String BROWSERBASE = "browserbase";
+
+    /** Anchor Browser. */
+    public static final String ANCHOR_BROWSER = "anchor-browser";
 }
