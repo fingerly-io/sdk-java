@@ -13,6 +13,12 @@
 - `Event.getVisitor()` gives when the visitor was first and last seen, and
   `Event.getVelocity()` how often the visitor and the address were identified
   in the last five minutes, hour and day.
+- `Velocity.getDistinctNetworks()` counts the distinct networks (an IPv4 /24
+  or an IPv6 /40) the visitor came from over the same windows, up to 48 (48
+  or more), and `Velocity.getDistinctCountries()` the distinct countries, up
+  to 16 (16 or more). Both are exact to the minute and empty when not
+  counted. A dual-stack visitor or one behind a relay that rotates exits
+  counts each network.
 - Triggers are one per signal: `EventTrigger.getSignal()` is the signal that
   fired, such as `vpn_public`, and the new `getGroup()` is the group it was
   scored under, such as `vpn`. Code that asks whether a group fired compares

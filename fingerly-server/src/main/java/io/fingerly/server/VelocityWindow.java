@@ -2,7 +2,7 @@ package io.fingerly.server;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** Identification counts over three trailing windows, each including the event itself. */
+/** Counts over three trailing windows, each including the event itself. */
 public final class VelocityWindow {
 
     @JsonProperty("minutes_5")
@@ -16,17 +16,17 @@ public final class VelocityWindow {
 
     VelocityWindow() {}
 
-    /** Identifications in the last five minutes. */
+    /** The count over the last five minutes. */
     public long getMinutes5() {
         return minutes5;
     }
 
-    /** Identifications in the last hour. */
+    /** The count over the last hour. */
     public long getHours1() {
         return hours1;
     }
 
-    /** Identifications in the last 24 hours. */
+    /** The count over the last 24 hours. */
     public long getHours24() {
         return hours24;
     }

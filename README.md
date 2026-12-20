@@ -176,14 +176,16 @@ Each trigger is one signal: `EventTrigger.getSignal()` is the signal that fired,
 
 `getVisitor()` gives `getFirstSeenAt()`, when this visitor ID was created in the project, and `getLastSeenAt()`, the last time it was identified before this event (empty for a new visitor; exact within the last 25 hours, otherwise to within a day). Visitors are per project, so a visit in another environment counts.
 
-`getVelocity()` counts identifications in the last five minutes, hour and day, the event included, within the event's project, environment and platform: `getEvents()` for this visitor (an install, in an app) and `getIpEvents()` for this address, by any visitor. Each is a `VelocityWindow` with `getMinutes5()`, `getHours1()` and `getHours24()`.
+`getVelocity()` counts identifications in the last five minutes, hour and day, the event included, within the event's project, environment and platform: `getEvents()` for this visitor (an install, in an app) and `getIpEvents()` for this address, by any visitor. Each is a `VelocityWindow` with `getMinutes5()`, `getHours1()` and `getHours24()`. Over the same windows, `getDistinctNetworks()` counts the distinct networks (an IPv4 /24 or an IPv6 /40) this visitor came from, this request's included, and `getDistinctCountries()` the distinct countries. These two are exact to the minute, while the hour and day counts of `getEvents()` and `getIpEvents()` are bucketed and can cover up to five minutes or an hour more. Distinct networks stop at 48, meaning 48 or more, and can rarely be one low; distinct countries stop at 16, meaning 16 or more. A dual-stack visitor that moves between IPv4 and IPv6, or one behind a relay that rotates exits, counts each network.
 
 ```java
 long recent = event.getVelocity().flatMap(Velocity::getEvents)
         .map(VelocityWindow::getMinutes5).orElse(0L);
+long networksToday = event.getVelocity().flatMap(Velocity::getDistinctNetworks)
+        .map(VelocityWindow::getHours24).orElse(0L);
 ```
 
-Each of `getChecks()`, `getVisitor()` and `getVelocity()` is an `Optional`, empty when the server did not send it.
+Each of `getChecks()`, `getVisitor()` and `getVelocity()` is an `Optional`, empty when the server did not send it, and so is each window of `getVelocity()`.
 
 ## Blocking and non-blocking reads
 

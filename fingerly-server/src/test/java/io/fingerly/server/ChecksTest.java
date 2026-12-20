@@ -131,6 +131,14 @@ class ChecksTest {
         assertEquals(2, ipEvents.getMinutes5());
         assertEquals(7, ipEvents.getHours1());
         assertEquals(40, ipEvents.getHours24());
+        VelocityWindow networks = velocity.getDistinctNetworks().orElseThrow();
+        assertEquals(1, networks.getMinutes5());
+        assertEquals(2, networks.getHours1());
+        assertEquals(3, networks.getHours24());
+        VelocityWindow countries = velocity.getDistinctCountries().orElseThrow();
+        assertEquals(1, countries.getMinutes5());
+        assertEquals(1, countries.getHours1());
+        assertEquals(2, countries.getHours24());
 
         List<EventTrigger> triggers = event.getTriggers();
         assertEquals(2, triggers.size());
@@ -225,6 +233,21 @@ class ChecksTest {
         assertFalse(event.getVisitor().isPresent());
         assertTrue(event.getVelocity().orElseThrow().getEvents().isPresent());
         assertFalse(event.getVelocity().orElseThrow().getIpEvents().isPresent());
+        assertFalse(event.getVelocity().orElseThrow().getDistinctNetworks().isPresent());
+        assertFalse(event.getVelocity().orElseThrow().getDistinctCountries().isPresent());
+    }
+
+    @Test
+    void velocityWithoutDistinctWindowsReadsThemAsAbsent() throws IOException {
+        String window = "{\"minutes_5\":1,\"hours_1\":2,\"hours_24\":3}";
+        Velocity velocity = read(Fixtures.event("\"velocity\":{\"events\":" + window
+                + ",\"ip_events\":" + window + ",\"distinct_countries\":null},"))
+                .getVelocity().orElseThrow();
+
+        assertTrue(velocity.getEvents().isPresent());
+        assertTrue(velocity.getIpEvents().isPresent());
+        assertFalse(velocity.getDistinctNetworks().isPresent());
+        assertFalse(velocity.getDistinctCountries().isPresent());
     }
 
     @Test
