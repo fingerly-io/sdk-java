@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.0
+
+- `Event.getChecks()` says what each signal group's check found on the event:
+  one `Check` per group that applies on the platform, with a getter per group
+  (`getVpn()`, `getTor()` and the rest). `Check.getResult()` is a
+  `CheckResult` (`FOUND`, `NOT_FOUND` or `NOT_CHECKED`); a found check carries
+  its confidence, a not found check can be partial, and a check that did not
+  run carries a `CheckReason`. A group this version has no getter for is kept
+  in `Checks.getOther()`, and `asMap()` and `get(group)` cover every group.
+  Empty on an event that was not scored.
+- `Event.getVisitor()` gives when the visitor was first and last seen, and
+  `Event.getVelocity()` how often the visitor and the address were identified
+  in the last five minutes, hour and day.
+- Triggers are one per signal: `EventTrigger.getSignal()` is the signal that
+  fired, such as `vpn_public`, and the new `getGroup()` is the group it was
+  scored under, such as `vpn`. Code that asks whether a group fired compares
+  `getGroup()`, or reads the group's check.
+- List rows carry the same fields. All of them are optional, so this version
+  also reads a server that does not send them.
+
 ## 0.8.0
 
 - `AiAgentId.ANCHOR_BROWSER` and `AiProvider.ANCHOR_BROWSER` (`anchor-browser`)

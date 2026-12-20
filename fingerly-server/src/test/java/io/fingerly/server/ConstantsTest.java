@@ -136,9 +136,19 @@ class ConstantsTest {
     }
 
     @Test
+    void serverGroupsMatchTheGroupsFixture() throws IOException {
+        Set<String> fixture = new HashSet<>();
+        Json.MAPPER.readTree(Files.readAllBytes(CONTRACT.resolve("fixtures.json")))
+                .path("groups").forEach(group -> fixture.add(group.asText()));
+        assertEquals(fixture, new HashSet<>(SERVER_GROUPS));
+    }
+
+    @Test
     void closedSetsMatchTheServer() {
         assertConstants(SuspectLevel.class, "low", "medium", "high");
         assertConstants(Confidence.class, "low", "medium", "high");
+        assertConstants(CheckResult.class, "found", "not_found", "not_checked");
+        assertConstants(CheckReason.class, "no_history", "learning", "not_in_report", "not_supported");
         assertConstants(AttestationState.class, "attested", "not_attested", "failed");
         assertConstants(AttestationStatus.class,
                 "verified", "indeterminate", "invalid", "absent", "unconfigured");

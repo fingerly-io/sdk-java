@@ -3,12 +3,12 @@ package io.fingerly.server;
 /**
  * The signal identifiers Fingerly reports, as the exact strings the API sends.
  *
- * <p>Two kinds of identifier share this vocabulary. {@link EventTrigger#getSignal()}
- * on a stored event carries a signal group, such as {@link #VPN}, so one VPN is
- * one trigger however many detectors saw it. The archived document's
- * {@code risk.triggers[].signal} carries the detector itself, such as
- * {@link #VPN_PUBLIC}. Many groups have a single detector of the same name,
- * such as {@link #TOR} or {@link #FINGERPRINT_SUPPRESSED}.
+ * <p>Two kinds of identifier share this vocabulary: signals and the groups
+ * they are scored under. {@link EventTrigger#getSignal()} carries the signal,
+ * such as {@link #VPN_PUBLIC}, and {@link EventTrigger#getGroup()} its group,
+ * such as {@link #VPN}, so one VPN can be several triggers of one group.
+ * {@link Checks} is keyed by group. Many groups have a single signal of the
+ * same name, such as {@link #TOR} or {@link #FINGERPRINT_SUPPRESSED}.
  *
  * <p>The accessors stay plain strings, so a signal the server adds after this
  * SDK was released reads normally: compare with {@code equals} or
@@ -16,7 +16,7 @@ package io.fingerly.server;
  *
  * <pre>{@code
  * boolean suppressed = event.getTriggers().stream()
- *         .anyMatch(t -> Signal.FINGERPRINT_SUPPRESSED.equals(t.getSignal()));
+ *         .anyMatch(t -> Signal.FINGERPRINT_SUPPRESSED.equals(t.getGroup()));
  * }</pre>
  */
 public final class Signal {

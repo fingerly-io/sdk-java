@@ -35,12 +35,12 @@ Java 11 or newer, and Kotlin and Scala through the same artifacts. Releases are 
 <dependency>
   <groupId>io.fingerly</groupId>
   <artifactId>fingerly-server</artifactId>
-  <version>0.8.0</version>
+  <version>0.9.0</version>
 </dependency>
 ```
 
 ```kotlin
-implementation("io.fingerly:fingerly-server:0.8.0")
+implementation("io.fingerly:fingerly-server:0.9.0")
 ```
 
 For the proxy, add the adapter for your stack as well (see [Artifacts](#artifacts)).
@@ -93,6 +93,7 @@ Full documentation: [docs.fingerly.io/docs/sdks/java](https://docs.fingerly.io/d
 
 - [Artifacts](#artifacts)
 - [Read events](#read-events)
+- [Checks, visitor times and counts](#checks-visitor-times-and-counts)
 - [Blocking and non-blocking reads](#blocking-and-non-blocking-reads)
 - [Deadlines, limits and connections](#deadlines-limits-and-connections)
 - [Errors](#errors)
@@ -148,6 +149,41 @@ event.getAi().ifPresent(ai -> {
     }
 });
 ```
+
+## Checks, visitor times and counts
+
+`getChecks()` says what each signal group's check found on the event, on `get` and on every `list` row. It holds one `Check` per group that applies on the event's platform, with a getter per group (`getVpn()`, `getTor()`, `getResidentialProxy()` and the rest), each empty when the event carries no check for that group. `Check.getResult()` is one of the `CheckResult` constants:
+
+| Result | Meaning |
+| --- | --- |
+| `CheckResult.FOUND` | The group fired: `getTriggers()` has a trigger of it. `getConfidence()` is the strongest confidence among them. |
+| `CheckResult.NOT_FOUND` | Checked and not found. It does not mean proven absent. `isPartial()` is true when some of the group's checks could not run. |
+| `CheckResult.NOT_CHECKED` | The group could not be checked on this event. `getReason()` says why, such as `CheckReason.NO_HISTORY` or `CheckReason.NOT_SUPPORTED`; new reasons may appear, so keep a default branch. |
+
+```java
+event.getChecks().flatMap(Checks::getVpn).ifPresent(vpn -> {
+    if (CheckResult.FOUND.equals(vpn.getResult())) {
+        // a VPN, with vpn.getConfidence()
+    } else if (CheckResult.NOT_CHECKED.equals(vpn.getResult())) {
+        // unknown either way: vpn.getReason() says why
+    }
+});
+```
+
+`getChecks()` is empty on an event that was not scored. A group the server adds after this SDK was released is kept in `Checks.getOther()`, and `asMap()` and `get(group)` (such as `get(Signal.VPN)`) cover every group, known or not.
+
+Each trigger is one signal: `EventTrigger.getSignal()` is the signal that fired, such as `Signal.VPN_PUBLIC`, and `getGroup()` the group it was scored under, such as `Signal.VPN`. To ask whether a group fired, compare `getGroup()` or read the group's check.
+
+`getVisitor()` gives `getFirstSeenAt()`, when this visitor ID was created in the project, and `getLastSeenAt()`, the last time it was identified before this event (empty for a new visitor; exact within the last 25 hours, otherwise to within a day). Visitors are per project, so a visit in another environment counts.
+
+`getVelocity()` counts identifications in the last five minutes, hour and day, the event included, within the event's project, environment and platform: `getEvents()` for this visitor (an install, in an app) and `getIpEvents()` for this address, by any visitor. Each is a `VelocityWindow` with `getMinutes5()`, `getHours1()` and `getHours24()`.
+
+```java
+long recent = event.getVelocity().flatMap(Velocity::getEvents)
+        .map(VelocityWindow::getMinutes5).orElse(0L);
+```
+
+Each of `getChecks()`, `getVisitor()` and `getVelocity()` is an `Optional`, empty when the server did not send it.
 
 ## Blocking and non-blocking reads
 
@@ -238,9 +274,10 @@ The string fields with a fixed set of values have a class of constants each, hol
 
 | Constants | Values of |
 | --- | --- |
-| `Signal` | `EventTrigger.getSignal()` (signal groups, such as `Signal.VPN`) and the archived document's `risk.triggers[].signal` (detectors, such as `Signal.VPN_PUBLIC`) |
+| `Signal` | `EventTrigger.getSignal()` (signals, such as `Signal.VPN_PUBLIC`), `EventTrigger.getGroup()` and the keys of `Checks.asMap()` (groups, such as `Signal.VPN`), and the archived document's `risk.triggers[].signal` |
 | `SuspectLevel` | `Event.getSuspectLevel()` and `EventListParams.Builder.level()` |
-| `Confidence` | `EventTrigger.getConfidence()` |
+| `Confidence` | `EventTrigger.getConfidence()` and `Check.getConfidence()` |
+| `CheckResult`, `CheckReason` | `Check.getResult()`, `getReason()`. `getReason()` can carry a reason added later, so keep a default branch |
 | `EventState`, `Environment`, `Platform`, `SdkPlatform` | `Event.getState()`, `getEnvironment()`, `getPlatform()`, `getSdkPlatform()` |
 | `Browser`, `OperatingSystem` | `Event.getAgent()`, `getOs()`. `getAgent()` names apps, crawlers, AI agents and tools too, so keep a default branch |
 | `AnonymityNetwork`, `DeviceKind`, `VisitorKind` | `Event.getAnonymityNetwork()`, `getDeviceKind()`, `getVisitorKind()`, and `EventListParams.Builder.kind()` |
@@ -257,7 +294,7 @@ The string fields with a fixed set of values have a class of constants each, hol
 
 ```java
 boolean suppressed = event.getTriggers().stream()
-        .anyMatch(t -> Signal.FINGERPRINT_SUPPRESSED.equals(t.getSignal()));
+        .anyMatch(t -> Signal.FINGERPRINT_SUPPRESSED.equals(t.getGroup()));
 ```
 
 `EventTrigger.V3_SIGNALS` groups the `v: 3` anti-spoofing and integrity signals: `Signal.ATTESTATION_FAILED`, `ATTESTATION_DOWNGRADE`, `DEVICE_INCONSISTENT`, `REPORT_INCOMPLETE`, `PROBE_ERRORS`, `FETCH_METADATA_MISSING`, `WEB_TICKET_MISSING`, `WEB_TICKET_INVALID`, `TAMPERING`, `CUSTOM_ROOT_CA` and `SECONDARY_USER_PROFILE`. The `EventTrigger.SIGNAL_` constants are the same strings.
@@ -297,7 +334,7 @@ if (!result.isOk()) {
 Event event = result.getEvent();
 if (SuspectLevel.HIGH.equals(event.getSuspectLevel())
         || event.getTriggers().stream()
-                .anyMatch(t -> Signal.ATTESTATION_FAILED.equals(t.getSignal()))) {
+                .anyMatch(t -> Signal.ATTESTATION_FAILED.equals(t.getGroup()))) {
     return "refuse";
 }
 ```
@@ -502,7 +539,7 @@ The proxy key (`fly_px_{production|staging|development}_…`) is required: `buil
 
 Incoming headers follow the sanitize-and-restore sequence: all incoming `X-Fingerly-*`, `Cookie` and `Authorization` headers are stripped, restoring `X-Fingerly-SDK-Platform` only if it matches an exact lowercase native or bridge platform (`ios`, `android`, `react-native`, `react-native-ios`, `react-native-android`, `flutter`, `flutter-ios`, `flutter-android`, `lynx-ios`, `lynx-android`, `capacitor`, `kotlin-multiplatform`). When both `Origin` and a validated `X-Fingerly-SDK-Platform` are absent, the request is rejected locally with `400` (`missing_origin`), and `X-Fingerly-Origin` is never synthesized from `Host`, `Referer` or the request URL. A request carries one channel upstream: with an `Origin`, the proxy sends `X-Fingerly-Origin` and drops the platform header, as the API does on a direct call; without one, it sends the validated `X-Fingerly-SDK-Platform`.
 
-Alongside verified proxy metadata (`X-Fingerly-Host` included), only `Content-Type`, `X-Api-Key`, `User-Agent`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*`, `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes) are forwarded; customer cookies and authorization headers never are, and a visitor header that could not be forwarded is dropped. The proxy reports itself upstream as `java/0.8.0`, which the dashboard shows per proxy.
+Alongside verified proxy metadata (`X-Fingerly-Host` included), only `Content-Type`, `X-Api-Key`, `User-Agent`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*`, `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes) are forwarded; customer cookies and authorization headers never are, and a visitor header that could not be forwarded is dropped. The proxy reports itself upstream as `java/0.9.0`, which the dashboard shows per proxy.
 
 Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After` are relayed back, plus `Cache-Control: no-store`, so nothing on the response names Fingerly. The answer is read whole before anything is relayed, so a truncated one is never passed on as a success.
 
@@ -614,7 +651,7 @@ The vendored synthetic contract snapshot makes tests independent of sibling repo
 <details>
 <summary>Source structure</summary>
 
-`FingerlyClient` holds the options; `EventsService` owns the reads and the list filters, and `Event`, `EventPage` and `EventListParams` are what they speak in. It also verifies and consumes events, with `VerifyOptions`, `VerifyResult`, `ConsumeResult` and `EventAlreadyConsumedException`. `DeviceCheckService` spends an event's DeviceCheck token, with `DeviceCheckBits`, `DeviceCheckWrite` and `DeviceCheckWriteResult`. `Webhooks` verifies signatures. `FingerlyProxy` holds every proxy decision, with `ProxyRequest` and `ProxyResponse` as the neutral shapes the adapters translate to. `SharedHttp` is the process-wide connection pool, `BoundedBody` reads every answer within its limit, and `Deadlines` is the one timer thread behind every deadline. `Keys` validates every caller-supplied option before any network access, and `Json` keeps the Jackson configuration in one place so a caller's own `ObjectMapper` cannot change how responses are read.
+`FingerlyClient` holds the options; `EventsService` owns the reads and the list filters, and `Event`, `EventPage` and `EventListParams` are what they speak in, with `Checks`, `Check`, `VisitorTimes`, `Velocity` and `VelocityWindow` hanging off `Event`. It also verifies and consumes events, with `VerifyOptions`, `VerifyResult`, `ConsumeResult` and `EventAlreadyConsumedException`. `DeviceCheckService` spends an event's DeviceCheck token, with `DeviceCheckBits`, `DeviceCheckWrite` and `DeviceCheckWriteResult`. `Webhooks` verifies signatures. `FingerlyProxy` holds every proxy decision, with `ProxyRequest` and `ProxyResponse` as the neutral shapes the adapters translate to. `SharedHttp` is the process-wide connection pool, `BoundedBody` reads every answer within its limit, and `Deadlines` is the one timer thread behind every deadline. `Keys` validates every caller-supplied option before any network access, and `Json` keeps the Jackson configuration in one place so a caller's own `ObjectMapper` cannot change how responses are read.
 
 </details>
 

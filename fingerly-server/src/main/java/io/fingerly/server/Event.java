@@ -92,6 +92,12 @@ public final class Event {
 
     private List<EventTrigger> triggers;
 
+    private Checks checks;
+
+    private VisitorTimes visitor;
+
+    private Velocity velocity;
+
     @JsonProperty("has_document")
     private boolean hasDocument;
 
@@ -280,9 +286,37 @@ public final class Event {
         return suspectLevel;
     }
 
-    /** The signal groups that fired, heaviest first. Never null; possibly empty. */
+    /**
+     * The signals that fired, heaviest first, one per signal, each naming its
+     * group. Never null; possibly empty.
+     */
     public List<EventTrigger> getTriggers() {
         return triggers == null ? Collections.emptyList() : Collections.unmodifiableList(triggers);
+    }
+
+    /**
+     * What each signal group's check found, one entry per group that applies
+     * on the event's platform. Empty on an event that was not scored.
+     *
+     * <p>A group is {@link CheckResult#FOUND} exactly when {@link #getTriggers()}
+     * has a trigger of that group. {@link CheckResult#NOT_FOUND} means checked
+     * and not found; it does not mean proven absent.
+     */
+    public Optional<Checks> getChecks() {
+        return Optional.ofNullable(checks);
+    }
+
+    /** When this visitor was first and last seen, as of this event. Empty when unknown. */
+    public Optional<VisitorTimes> getVisitor() {
+        return Optional.ofNullable(VisitorTimes.complete(visitor));
+    }
+
+    /**
+     * How often this visitor and this address were identified around this
+     * event. Empty when the server sent no counts.
+     */
+    public Optional<Velocity> getVelocity() {
+        return Optional.ofNullable(velocity);
     }
 
     /** Whether the full submission was archived. */
