@@ -11,9 +11,6 @@ public final class EventState {
 
     private EventState() {}
 
-    /** Accepted and not yet recorded. */
-    public static final String PENDING = "pending";
-
     /** The submission was enriched and stored. */
     public static final String ENRICHED = "enriched";
 

@@ -219,7 +219,7 @@ class ConstantsTest {
                 "identification.refused", "visitor.suspect", "billing.status_changed",
                 "usage.daily_settled", "webhook.test");
         assertConstants(WebhookEnvironment.class, "live", "test");
-        assertConstants(EventState.class, "pending", "enriched", "unavailable");
+        assertConstants(EventState.class, "enriched", "unavailable");
         assertConstants(Environment.class, "production", "staging", "development");
         assertConstants(Platform.class, "web", "android", "ios");
         assertConstants(Anonymity.class, "tor", "relay", "vpn", "proxy", "hosting", "none");
