@@ -20,6 +20,8 @@
   as `unscored` when `risk` is null.
 - Named values: `Anonymity` (with `NONE`), `StateReason`, and the
   `instrumentation_detected` group with its `instrumentation` signal.
+- With allowed origins set, the proxy answers a preflight from any other
+  origin, and an `OPTIONS` without an `Origin`, with `405`.
 
 ## 0.9.0
 

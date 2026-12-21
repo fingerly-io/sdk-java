@@ -246,6 +246,13 @@ class ProxyHardeningTest {
                     .handle(request("OPTIONS", PATH, browser()));
             assertEquals(204, preflight.status());
             assertEquals("no-store", headerOf(preflight, "Cache-Control"));
+            for (Map<String, String> headers : List.of(Map.of("Origin", "https://evil.test"), Map.<String, String>of())) {
+                ProxyResponse refused = builder(upstream.url()).allowedOrigins("https://shop.test").build()
+                        .handle(request("OPTIONS", PATH, headers));
+                assertEquals(405, refused.status(), headers.toString());
+                assertEquals("POST, OPTIONS", headerOf(refused, "Allow"));
+                assertNull(headerOf(refused, "Access-Control-Allow-Origin"));
+            }
         }
     }
 

@@ -305,10 +305,7 @@ public final class FingerlyProxy {
                 : null;
         String origin = nonBlank(safe(request.header("Origin")));
 
-        if (!allowedOrigins.isEmpty() && "OPTIONS".equals(request.method())) {
-            if (origin != null && corsOrigin == null) {
-                return ProxyResponse.refusal(403, "Forbidden");
-            }
+        if (corsOrigin != null && "OPTIONS".equals(request.method())) {
             List<Map.Entry<String, String>> headers = new ArrayList<>();
             headers.add(Map.entry("Cache-Control", "no-store"));
             headers.add(Map.entry("Allow", "POST, OPTIONS"));
