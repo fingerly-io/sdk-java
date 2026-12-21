@@ -35,12 +35,12 @@ Java 11 or newer, and Kotlin and Scala through the same artifacts. Releases are 
 <dependency>
   <groupId>io.fingerly</groupId>
   <artifactId>fingerly-server</artifactId>
-  <version>0.9.0</version>
+  <version>1.0.0</version>
 </dependency>
 ```
 
 ```kotlin
-implementation("io.fingerly:fingerly-server:0.9.0")
+implementation("io.fingerly:fingerly-server:1.0.0")
 ```
 
 For the proxy, add the adapter for your stack as well (see [Artifacts](#artifacts)).
@@ -48,9 +48,9 @@ For the proxy, add the adapter for your stack as well (see [Artifacts](#artifact
 **3. Read an event.**
 
 ```java
-import io.fingerly.server.Event;
+import io.fingerly.server.EventList;
 import io.fingerly.server.EventListParams;
-import io.fingerly.server.EventPage;
+import io.fingerly.server.EventObject;
 import io.fingerly.server.FingerlyClient;
 import io.fingerly.server.SuspectLevel;
 
@@ -58,8 +58,8 @@ FingerlyClient fingerly = FingerlyClient.builder()
     .secretKey(System.getenv("FINGERLY_SECRET_KEY"))
     .build();
 
-Event event = fingerly.events().get(requestId);
-EventPage page = fingerly.events().list(
+EventObject event = fingerly.events().get(requestId).getEvent();
+EventList page = fingerly.events().list(
     EventListParams.builder().level(SuspectLevel.HIGH).limit(50).build());
 ```
 
@@ -70,8 +70,8 @@ if (!Webhooks.verify(webhookSecret, body, timestamp, signature)) {
     return ResponseEntity.badRequest().build();
 }
 
-WebhookEvent event = Webhooks.parse(body);
-events.enqueue(event.getId(), body);   // deduplicate on the event ID
+WebhookEvent delivery = Webhooks.parse(body);
+deliveries.enqueue(delivery.getId(), body);   // deduplicate on the delivery ID
 ```
 
 Full documentation: [docs.fingerly.io/docs/sdks/java](https://docs.fingerly.io/docs/sdks/java).
@@ -93,7 +93,8 @@ Full documentation: [docs.fingerly.io/docs/sdks/java](https://docs.fingerly.io/d
 
 - [Artifacts](#artifacts)
 - [Read events](#read-events)
-- [Checks, visitor times and counts](#checks-visitor-times-and-counts)
+- [The event object](#the-event-object)
+- [Signals and velocity](#signals-and-velocity)
 - [Blocking and non-blocking reads](#blocking-and-non-blocking-reads)
 - [Deadlines, limits and connections](#deadlines-limits-and-connections)
 - [Errors](#errors)
@@ -128,12 +129,36 @@ The servlet APIs and Spring are `provided`: the container supplies them, so noth
 
 Event reads require `fly_sk_{production|staging|development}_…` keys. Requests go to `https://api.fingerly.io`; `endpoint()` overrides that. It takes `https://host` with an optional port and nothing else: a path, query, fragment, credentials, whitespace or control byte is refused by `build()`. A plain `http` endpoint is refused too, except for a local API with `allowInsecureLoopback(true)` and a host of `127.0.0.1`, `localhost` or `[::1]`. Public, proxy, management, malformed and unsupported keys are rejected before network access, by `build()` rather than by the first call. Requests do not follow redirects. `get` and `list` each perform one request and never retry. A null, empty, `.` or `..` request id is an `IllegalArgumentException`.
 
-`getProjectId()` is the UUID of the Fingerly project the event belongs to, on `get` and on every `list` row; it is null when an older server does not send it.
+`get` returns an `EventRead`: `getEvent()`, the event object, and beside it `hasDocument()`, `getConsumedAt()` and `getDocument()`. `list` returns an `EventList` whose `getRows()` are event objects, with `getPage()` and `getPageSize()`. The `identification.completed` and `visitor.suspect` webhooks carry the same event object.
 
-`getAi()` is present only when `getVisitorKind()` is `VisitorKind.AI_BOT`: an `AiAgent` with `getId()`, `getName()`, `getProvider()`, `getProviderName()`, `getPurpose()`, `getRuntime()`, `isDeclared()` and `getVerification()`, none of which is ever null. Code compares `getId()` with `AiAgentId` (such as `AiAgentId.CHATGPT_AGENT`) and `getProvider()` with `AiProvider` (such as `AiProvider.OPENAI`); `getName()` and `getProviderName()` are display text for people, such as `ChatGPT agent` and `OpenAI`. `getId()` and `getProvider()` are `Optional`, present exactly when `isDeclared()` is true. `getVerification().getResult()` is `AiVerificationResult.PASS` (confirmed to come from the operator it names), `AiVerificationResult.FAIL` (the name is borrowed: the request did not come from that operator) or `AiVerificationResult.NOT_ATTEMPTED` with method `AiVerificationMethod.NONE` (it could not be confirmed; the name is only the client's claim). `getVerification().getMethod()` names which check confirmed it, such as `AiVerificationMethod.SIGNATURE` or `AiVerificationMethod.IP_LIST`. Only clients that run the Fingerly SDK produce events, so crawlers that do not run JavaScript never appear; [AI crawlers on your server](#ai-crawlers-on-your-server) covers those. `EventListParams.Builder` filters on `kind()`, `aiAgent()` (an agent identifier, such as `AiAgentId.CHATGPT_AGENT`), `aiProvider()` (a provider identifier, such as `AiProvider.OPENAI`, not its display name) and `aiPurpose()`; the server rejects an identifier it does not know.
+## The event object
+
+An `EventObject` is one identification. Every key is always sent, with `null` where it has no value; a getter for such a key returns an empty `Optional`, and a getter that returns a plain value never returns null. An answer missing a key, or with a key of the wrong type, is a `FingerlyException` that names the key and never quotes its value. A key the API adds later is ignored by the types and kept in `getRaw()`.
+
+| Getter | What it is |
+| --- | --- |
+| `getRequestId()`, `getProjectId()` | The identification and the project of the key that sent it |
+| `getOccurredAt()` | When it happened, an `Instant` |
+| `getEnvironment()` | `Environment.PRODUCTION`, `STAGING` or `DEVELOPMENT` |
+| `getOrigin()`, `getTag()` | The page origin a browser sent, and your tag; empty when not sent |
+| `getState()`, `getStateReason()` | `EventState.ENRICHED`, or `EventState.UNAVAILABLE` with a `StateReason` when the address could not be looked up |
+| `getPage()` | `getHost()` and `getPath()` of the page the report came from; empty when it named none |
+| `getVisitor()` | `getId()`, `getKind()`, `isIdentifiable()`, `isNew()`, `getConfidence()` (0 to 100), `getFirstSeenAt()`, `getLastSeenAt()` and `getAi()` |
+| `getRisk()` | `getScore()`, `getLevel()` and `getThreshold()`; empty when the event was not scored |
+| `getSignals()` | One `EventSignalGroup` per signal group; empty when the event was not scored |
+| `getDevice()` | `getPlatform()`, `getKind()`, `getOs()` and `getAgent()` (`getName()`, `getVersion()`) |
+| `getSdk()` | `getPlatform()`, `getVersion()` and `getKeyId()` of the SDK that sent the report |
+| `getNetwork()` | `getIpNetwork()` (an IPv4 /24 or an IPv6 /40, never the address), `getAsn()`, `getLocation()` and `getAnonymity()`; empty when the address was unusable |
+| `getVelocity()` | Counts over three windows; empty when nothing was counted |
+
+`getVisitor().getId()` is empty exactly when `isIdentifiable()` is false: the report carried too little to identify anyone, such as a genuine embedded WebView. `getLastSeenAt()` is the last time the visitor was identified before this event, empty for a new visitor; it is exact within the last 25 hours, otherwise to within a day. Visitors are per project, so a visit in another environment counts.
+
+`getNetwork().getAnonymity()` is what the address is: `Anonymity.TOR`, `RELAY`, `VPN`, `PROXY`, `HOSTING`, or `Anonymity.NONE` for an ordinary address. `getSignals()` is the scored evidence, what counted for your project, so the two can differ: an address can be `Anonymity.VPN` while the `vpn` group is `CheckResult.NOT_FOUND`, because your weighting does not use the signal that fired.
+
+`getVisitor().getAi()` is present only when `getKind()` is `VisitorKind.AI_BOT`: an `AiAgent` with `getId()`, `getName()`, `getProvider()`, `getProviderName()`, `getPurpose()`, `getRuntime()`, `isDeclared()` and `getVerification()`, none of which is ever null. Code compares `getId()` with `AiAgentId` (such as `AiAgentId.CHATGPT_AGENT`) and `getProvider()` with `AiProvider` (such as `AiProvider.OPENAI`); `getName()` and `getProviderName()` are display text for people, such as `ChatGPT agent` and `OpenAI`. `getId()` and `getProvider()` are `Optional`, present exactly when `isDeclared()` is true. `getVerification().getResult()` is `AiVerificationResult.PASS` (confirmed to come from the operator it names), `AiVerificationResult.FAIL` (the name is borrowed: the request did not come from that operator) or `AiVerificationResult.NOT_ATTEMPTED` with method `AiVerificationMethod.NONE` (it could not be confirmed; the name is only the client's claim). `getVerification().getMethod()` names which check confirmed it, such as `AiVerificationMethod.SIGNATURE` or `AiVerificationMethod.IP_LIST`. Only clients that run the Fingerly SDK produce events, so crawlers that do not run JavaScript never appear; [AI crawlers on your server](#ai-crawlers-on-your-server) covers those. `EventListParams.Builder` filters on `kind()`, `aiAgent()` (an agent identifier, such as `AiAgentId.CHATGPT_AGENT`), `aiProvider()` (a provider identifier, such as `AiProvider.OPENAI`, not its display name) and `aiPurpose()`; the server rejects an identifier it does not know.
 
 ```java
-EventPage fetches = fingerly.events().list(EventListParams.builder()
+EventList fetches = fingerly.events().list(EventListParams.builder()
     .kind(VisitorKind.AI_BOT)
     .aiPurpose(AiPurpose.USER_FETCH)
     .build());
@@ -142,7 +167,7 @@ EventPage fetches = fingerly.events().list(EventListParams.builder()
 An identifier is the agent's claim, so a decision about one agent also checks that verification passed:
 
 ```java
-event.getAi().ifPresent(ai -> {
+event.getVisitor().getAi().ifPresent(ai -> {
     if (AiAgentId.CHATGPT_AGENT.equals(ai.getId().orElse(null))
             && AiVerificationResult.PASS.equals(ai.getVerification().getResult())) {
         // OpenAI's agent, verified
@@ -150,49 +175,43 @@ event.getAi().ifPresent(ai -> {
 });
 ```
 
-## Checks, visitor times and counts
+## Signals and velocity
 
-`getChecks()` says what each signal group's check found on the event, on `get` and on every `list` row. It holds one `Check` per group that applies on the event's platform, with a getter per group (`getVpn()`, `getTor()`, `getResidentialProxy()` and the rest), each empty when the event carries no check for that group. `Check.getResult()` is one of the `CheckResult` constants:
+`getSignals()` holds one `EventSignalGroup` per signal group, with a getter per group (`getVpn()`, `getTor()`, `getResidentialProxy()`, `getInstrumentationDetected()` and the rest). A getter is empty when the event did not record that group: a group added after the event, or an event recorded before groups were kept. `EventSignalGroup.getResult()` is one of the `CheckResult` constants:
 
 | Result | Meaning |
 | --- | --- |
-| `CheckResult.FOUND` | The group fired: `getTriggers()` has a trigger of it. `getConfidence()` is the strongest confidence among them. |
-| `CheckResult.NOT_FOUND` | Checked and not found. It does not mean proven absent. `isPartial()` is true when some of the group's checks could not run. |
-| `CheckResult.NOT_CHECKED` | The group could not be checked on this event. `getReason()` says why, such as `CheckReason.NO_HISTORY` or `CheckReason.NOT_SUPPORTED`; new reasons may appear, so keep a default branch. |
+| `CheckResult.FOUND` | At least one signal in the group counts. `getFired()` lists them, each an `EventFiredSignal` with `getSignal()`, `getWeight()` and `getConfidence()`, and the group's `getConfidence()` is the strongest among them. |
+| `CheckResult.NOT_FOUND` | The group ran and no signal counts. It does not mean proven absent. `isPartial()` is true when the group was answered with part of what it reads. |
+| `CheckResult.NOT_CHECKED` | The group could not run on this event. `getReason()` says why, such as `CheckReason.NO_HISTORY` or `CheckReason.NOT_SUPPORTED`; new reasons may appear, so keep a default branch. |
 
 ```java
-event.getChecks().flatMap(Checks::getVpn).ifPresent(vpn -> {
+event.getSignals().flatMap(EventSignals::getVpn).ifPresent(vpn -> {
     if (CheckResult.FOUND.equals(vpn.getResult())) {
-        // a VPN, with vpn.getConfidence()
+        // a VPN: vpn.getFired() says which signals counted, and their weights
     } else if (CheckResult.NOT_CHECKED.equals(vpn.getResult())) {
         // unknown either way: vpn.getReason() says why
     }
 });
 ```
 
-`getChecks()` is empty on an event that was not scored. A group the server adds after this SDK was released is kept in `Checks.getOther()`, and `asMap()` and `get(group)` (such as `get(Signal.VPN)`) cover every group, known or not.
+The score is the sum of every fired weight, up to 65,535. A group the API adds after this SDK was released is kept in `EventSignals.getOther()`, and `asMap()` and `get(group)` (such as `get(Signal.VPN)`) cover every recorded group, known or not. `EventSignals.GROUPS` lists the groups this version has a getter for.
 
-Each trigger is one signal: `EventTrigger.getSignal()` is the signal that fired, such as `Signal.VPN_PUBLIC`, and `getGroup()` the group it was scored under, such as `Signal.VPN`. To ask whether a group fired, compare `getGroup()` or read the group's check.
-
-`getVisitor()` gives `getFirstSeenAt()`, when this visitor ID was created in the project, and `getLastSeenAt()`, the last time it was identified before this event (empty for a new visitor; exact within the last 25 hours, otherwise to within a day). Visitors are per project, so a visit in another environment counts.
-
-`getVelocity()` counts identifications in the last five minutes, hour and day, the event included, within the event's project, environment and platform: `getEvents()` for this visitor (an install, in an app) and `getIpEvents()` for this address, by any visitor. Each is a `VelocityWindow` with `getMinutes5()`, `getHours1()` and `getHours24()`. Over the same windows, `getDistinctNetworks()` counts the distinct networks (an IPv4 /24 or an IPv6 /40) this visitor came from, this request's included, and `getDistinctCountries()` the distinct countries. These two are exact to the minute, while the hour and day counts of `getEvents()` and `getIpEvents()` are bucketed and can cover up to five minutes or an hour more. Distinct networks stop at 48, meaning 48 or more, and can rarely be one low; distinct countries stop at 16, meaning 16 or more. A dual-stack visitor that moves between IPv4 and IPv6, or one behind a relay that rotates exits, counts each network.
+`getVelocity()` counts identifications in the last five minutes, hour and day, the event included, within the event's project, environment and platform. It has three windows, `getMinutes5()`, `getHours1()` and `getHours24()`, and each `EventVelocityWindow` has four counts: `getEvents()` for this visitor (an install, in an app), `getIpEvents()` for this address, by any visitor, `getDistinctNetworks()` for the distinct networks (an IPv4 /24 or an IPv6 /40) this visitor came from, this request's included, and `getDistinctCountries()` for the distinct countries. The distinct counts are exact to the minute, while the hour and day counts of events are bucketed and can cover up to five minutes or an hour more. Distinct networks stop at 48, meaning 48 or more, and can rarely be one low; distinct countries stop at 16, meaning 16 or more. A dual-stack visitor that moves between IPv4 and IPv6, or one behind a relay that rotates exits, counts each network. A count that was not counted is empty, never zero.
 
 ```java
-long recent = event.getVelocity().flatMap(Velocity::getEvents)
-        .map(VelocityWindow::getMinutes5).orElse(0L);
-long networksToday = event.getVelocity().flatMap(Velocity::getDistinctNetworks)
-        .map(VelocityWindow::getHours24).orElse(0L);
+int recent = event.getVelocity()
+        .flatMap(velocity -> velocity.getMinutes5().getEvents()).orElse(0);
+int networksToday = event.getVelocity()
+        .flatMap(velocity -> velocity.getHours24().getDistinctNetworks()).orElse(0);
 ```
-
-Each of `getChecks()`, `getVisitor()` and `getVelocity()` is an `Optional`, empty when the server did not send it, and so is each window of `getVelocity()`.
 
 ## Blocking and non-blocking reads
 
 `get` and `list` block the calling thread until the API answers. Never call them from an event loop (WebFlux, Vert.x, Netty handlers). Use `getAsync` and `listAsync` there instead: they return a `CompletableFuture` that completes from the HTTP client's own threads, exceptionally with the same exceptions the blocking methods throw, and cancelling one abandons the call.
 
 ```java
-Mono<Event> event = Mono.fromFuture(() -> fingerly.events().getAsync(requestId));
+Mono<EventRead> read = Mono.fromFuture(() -> fingerly.events().getAsync(requestId));
 ```
 
 ## Deadlines, limits and connections
@@ -209,7 +228,7 @@ Every exception is unchecked and derives from `FingerlyException`, so reading an
 
 ```java
 try {
-    event = fingerly.events().get(requestId);
+    event = fingerly.events().get(requestId).getEvent();
 } catch (FingerlyApiException e) {
     if (e.isPending()) return "retry";       // not decided yet: read again after e.getRetryAfter() seconds
     if (e.isEventNotFound()) return "refuse"; // never issued, or past retention
@@ -238,15 +257,16 @@ No SDK object prints a credential: `toString()` shows `[redacted]` in place of e
 
 ## Unscored events
 
-`Event.getSuspectScore()` returns `Optional<Integer>`, empty when the request was not scored. Never read an empty score as zero: a visitor about whom nothing fired scores 0, while a submission that was never enriched has no score at all. `isScored()` states the distinction at the call site.
+`EventObject.getRisk()` is empty when the event was not scored, and `getSignals()` is empty with it. Never read an empty risk as a score of zero: a visitor about whom nothing fired scores 0, while an event that was never scored has no score at all.
 
 ```java
-if (!event.isScored()) {
+Optional<EventRisk> risk = event.getRisk();
+if (risk.isEmpty()) {
     // Decide on something else; do not treat it as clean.
 }
 ```
 
-`getRaw()` keeps the response body as a Jackson tree, so a field the API adds later is reachable without an SDK upgrade. `getRawJson()` is the same body as the text it arrived as.
+`getRaw()` keeps what arrived as a Jackson tree, so a key the API adds later is reachable without an SDK upgrade: `EventRead.getRaw()` and `EventList.getRaw()` the whole body, `EventObject.getRaw()` the event object itself. `getRawJson()` is the same as text.
 
 **Spring Boot 4 serializes controller results with Jackson 3**, which cannot write the Jackson 2 `JsonNode` this SDK returns: returning `event.getRaw()` from a controller writes the node's accessors instead of the event. Return `getRawJson()` (or `WebhookEvent.getDataJson()`, `FingerlyApiException.getDetailsJson()`) with a JSON content type instead.
 
@@ -255,9 +275,9 @@ if (!event.isScored()) {
 An event is usually readable as soon as identification answers. If it is still being recorded, the read throws a `FingerlyApiException` whose `isPending()` is true and whose `getRetryAfter()` says when to read again:
 
 ```java
-Event event;
+EventRead read;
 try {
-    event = fingerly.events().get(requestId);
+    read = fingerly.events().get(requestId);
 } catch (FingerlyApiException e) {
     if (!e.isPending()) throw e;
     // Not recorded yet, so nothing is decided: read again after
@@ -268,7 +288,7 @@ try {
 
 Retry a pending read a bounded number of times, for example from a scheduled job; never sleep on an event loop. `isEventNotFound()` means a request id that was never issued, or one past retention, and is never pending.
 
-The archived document arrives moments after the event itself, so check `hasDocument()` rather than assuming it is there, and read `getDocument()` for the allow-listed archived `JsonNode` (`risk`, `attestation`, `ip_network` and `velocity`, with no raw signals, user agent or address). When a submission is unidentifiable (`identifiable == false`, such as insufficient entropy, a genuine embedded WebView, or an unmatched high-risk Web payload), `getVisitorId()` is `""`; there are no `deferred_token`, `deferred_signals` or `supplements` fields in `v: 3`.
+The archived document arrives moments after the event itself, so check `EventRead.hasDocument()` rather than assuming it is there, and read `getDocument()` for the allow-listed archived `JsonNode` (`risk`, `attestation`, `ip_network` and `velocity`, with no raw signals, user agent or address); it is null until then. `getConsumedAt()` is when the event was first consumed, empty while it has not been. When a submission is unidentifiable (such as insufficient entropy, a genuine embedded WebView, or an unmatched high-risk Web payload), `getEvent().getVisitor().isIdentifiable()` is false and `getId()` is empty.
 
 ## Named values
 
@@ -276,48 +296,53 @@ The string fields with a fixed set of values have a class of constants each, hol
 
 | Constants | Values of |
 | --- | --- |
-| `Signal` | `EventTrigger.getSignal()` (signals, such as `Signal.VPN_PUBLIC`), `EventTrigger.getGroup()` and the keys of `Checks.asMap()` (groups, such as `Signal.VPN`), and the archived document's `risk.triggers[].signal` |
-| `SuspectLevel` | `Event.getSuspectLevel()` and `EventListParams.Builder.level()` |
-| `Confidence` | `EventTrigger.getConfidence()` and `Check.getConfidence()` |
-| `CheckResult`, `CheckReason` | `Check.getResult()`, `getReason()`. `getReason()` can carry a reason added later, so keep a default branch |
-| `EventState`, `Environment`, `Platform`, `SdkPlatform` | `Event.getState()`, `getEnvironment()`, `getPlatform()`, `getSdkPlatform()` |
-| `Browser`, `OperatingSystem` | `Event.getAgent()`, `getOs()`. `getAgent()` names apps, crawlers, AI agents and tools too, so keep a default branch |
-| `AnonymityNetwork`, `DeviceKind`, `VisitorKind` | `Event.getAnonymityNetwork()`, `getDeviceKind()`, `getVisitorKind()`, and `EventListParams.Builder.kind()` |
+| `Signal` | `EventFiredSignal.getSignal()` (signals, such as `Signal.VPN_PUBLIC`), the keys of `EventSignals.asMap()` (groups, such as `Signal.VPN`), and the archived document's `risk.triggers[].signal` |
+| `SuspectLevel` | `EventRisk.getLevel()` and `EventListParams.Builder.level()` |
+| `Confidence` | `EventSignalGroup.getConfidence()` and `EventFiredSignal.getConfidence()` |
+| `CheckResult`, `CheckReason` | `EventSignalGroup.getResult()`, `getReason()`. `getReason()` can carry a reason added later, so keep a default branch |
+| `EventState`, `StateReason`, `Environment` | `EventObject.getState()`, `getStateReason()`, `getEnvironment()` |
+| `Platform`, `DeviceKind`, `OperatingSystem` | `EventDevice.getPlatform()`, `getKind()`, `getOs()` |
+| `Browser` | `EventDeviceAgent.getName()`, which names apps, crawlers, AI agents and tools too, so keep a default branch |
+| `SdkPlatform` | `EventSdk.getPlatform()` |
+| `Anonymity` | `EventNetwork.getAnonymity()` |
+| `VisitorKind` | `EventVisitor.getKind()` and `EventListParams.Builder.kind()` |
 | `AiAgentId`, `AiProvider` | `AiAgent.getId()` (and `EventListParams.Builder.aiAgent()`), `getProvider()` (and `EventListParams.Builder.aiProvider()`) |
 | `AiPurpose`, `AiRuntime` | `AiAgent.getPurpose()` (and `EventListParams.Builder.aiPurpose()`), `getRuntime()` |
 | `AiVerificationMethod`, `AiVerificationResult` | `AiVerification.getMethod()`, `getResult()` |
 | `AttestationState`, `AttestationStatus`, `AttestSkippedReason` | the archived document's `attestation.state`, `attestation.status` and `attestation.attest_skipped` |
 | `VerifyReason` | `VerifyResult.getReason()` |
 | `RiskSource` | The archived document's `risk.source` |
-| `RateLimitScope` | `FingerlyApiException.getRateLimitScope()`, and `scope` in an `identification.refused` webhook |
+| `RateLimitScope` | `FingerlyApiException.getRateLimitScope()`, and `Refusal.getScope()` |
 | `WebhookEventType`, `WebhookEnvironment` | `WebhookEvent.getType()`, `getEnvironment()` |
-| `RefusalReason` | `reason` in an `identification.refused` webhook |
+| `RefusalReason` | `Refusal.getReason()` |
 | `BillingStatus` | `previous_status` and `current_status` in a `billing.status_changed` webhook |
 
 ```java
-boolean suppressed = event.getTriggers().stream()
-        .anyMatch(t -> Signal.FINGERPRINT_SUPPRESSED.equals(t.getGroup()));
+boolean suppressed = event.getSignals()
+        .flatMap(signals -> signals.get(Signal.FINGERPRINT_SUPPRESSED))
+        .map(group -> CheckResult.FOUND.equals(group.getResult()))
+        .orElse(false);
 ```
-
-`EventTrigger.V3_SIGNALS` groups the `v: 3` anti-spoofing and integrity signals: `Signal.ATTESTATION_FAILED`, `ATTESTATION_DOWNGRADE`, `DEVICE_INCONSISTENT`, `REPORT_INCOMPLETE`, `PROBE_ERRORS`, `FETCH_METADATA_MISSING`, `WEB_TICKET_MISSING`, `WEB_TICKET_INVALID`, `TAMPERING`, `CUSTOM_ROOT_CA` and `SECONDARY_USER_PROFILE`. The `EventTrigger.SIGNAL_` constants are the same strings.
 
 ## Verify a backend action
 
 Send the request id from the browser or app to your backend and verify it there with a server-only key. `fingerly.events().verify(requestId, options)` reads the event and checks, in this order, stopping at the first that fails:
 
 1. `not_found`: no event has this request id (never issued, or past retention).
-2. `too_old`: the event is older than `maxAgeSeconds` (300 by default). A missing or unreadable `occurred_at` counts as too old.
+2. `too_old`: the event's `occurred_at` is older than `maxAgeSeconds` (300 by default).
 3. `tag_mismatch`: a `tag` was set and the event's tag is not exactly it. An untagged event never matches.
-4. `unidentifiable`: the event's `getVisitorId()` is `""`.
-5. `unscored`: the event was not scored.
+4. `unidentifiable`: the event's `visitor.identifiable` is false.
+5. `unscored`: the event's `risk` is null.
 6. `already_consumed`: every check passed, but another call consumed the event first.
 
-It consumes the event last, only when every other check passes, so one event backs one decision: a second verify of the same request id answers `already_consumed`. `VerifyOptions.builder().consume(false)` skips the consume. `getReason()` is one of the `VerifyReason` constants (`VerifyReason.OK`, `""`, when `isOk()`), and `getEvent()` is the event read (null only for `not_found`).
+It consumes the event last, only when every other check passes, so one event backs one decision: a second verify of the same request id answers `already_consumed`. `VerifyOptions.builder().consume(false)` skips the consume. `getReason()` is one of the `VerifyReason` constants (`VerifyReason.OK`, `""`, when `isOk()`), and `getEvent()` is the event object read (null only for `not_found`). An answer that is not the documented event read, such as one missing `occurred_at`, is a `FingerlyException`, and nothing is consumed.
 
-`verify` never looks at the suspect score, level or triggers: that policy stays with you, applied after `isOk()`.
+`verify` never looks at the score, level or signals: that policy stays with you, applied after `isOk()`.
 
 ```java
-import io.fingerly.server.Signal;
+import io.fingerly.server.CheckResult;
+import io.fingerly.server.EventObject;
+import io.fingerly.server.EventSignals;
 import io.fingerly.server.SuspectLevel;
 import io.fingerly.server.VerifyOptions;
 import io.fingerly.server.VerifyResult;
@@ -333,10 +358,13 @@ try {
 if (!result.isOk()) {
     return "refuse"; // result.getReason() says which check failed
 }
-Event event = result.getEvent();
-if (SuspectLevel.HIGH.equals(event.getSuspectLevel())
-        || event.getTriggers().stream()
-                .anyMatch(t -> Signal.ATTESTATION_FAILED.equals(t.getGroup()))) {
+EventObject event = result.getEvent();
+boolean high = SuspectLevel.HIGH.equals(event.getRisk().orElseThrow().getLevel());
+boolean attestationFailed = event.getSignals()
+        .flatMap(EventSignals::getAttestationFailed)
+        .map(group -> CheckResult.FOUND.equals(group.getResult()))
+        .orElse(false);
+if (high || attestationFailed) {
     return "refuse";
 }
 ```
@@ -370,7 +398,7 @@ try {
     if (!e.isDeviceCheckNotHeld() && !e.isDeviceCheckSpent()) throw e;
     // No token for this event: decide without the bits.
 }
-trials.grant(accountId, event.getVisitorId());
+trials.grant(accountId, event.getVisitor().getId().orElseThrow());
 // Then mark the device, on the same identification.
 fingerly.deviceCheck().write(requestId, DeviceCheckWrite.builder().bit0(true).build());
 ```
@@ -385,15 +413,18 @@ The example under [Getting started](#getting-started) verifies and parses a deli
 
 Verify the exact raw bytes before parsing them. Signatures cover the timestamp and body. The default replay tolerance is five minutes; persist processed `getId()` values to deduplicate deliveries. During signing-secret rotation, any matching signature in the comma-separated header is accepted; at most 32 are read. Malformed or missing input is a false result, never an exception.
 
-`WebhookEvent.getData()` stays a `JsonNode`, so a new event type needs no SDK upgrade; `getDataJson()` is the same as text. `identification.completed` and `visitor.suspect` carry the event's project as `data.project_id`; `identification.refused` carries it only when the refused request named a known key. Read it with `getData().path("project_id")`.
+`Webhooks.parse` types the data by the event type. `identification.completed` and `visitor.suspect` carry the event object, the same as `get` returns it, in `getEvent()`; `identification.refused` carries a `Refusal` in `getRefusal()`, with `getRequestId()`, `getSdkKeyId()`, `getProjectId()` (empty when the refused request named no key that exists), `getReason()`, `getStatus()`, `getRetryAfterSeconds()`, `getScope()` and `getSuppressed()`. Every other type leaves its data as a `JsonNode` in `getData()`, so a new event type needs no SDK upgrade; `getData()` and `getDataJson()` hold the data as sent for every type. A delivery whose data is not the shape its type documents is a `FingerlyException`.
+
+An event with a high risk level is sent as both `identification.completed` and `visitor.suspect`, with the same data, so subscribe an endpoint to only one of the two.
 
 ```java
-switch (event.getType()) {
+WebhookEvent delivery = Webhooks.parse(body);
+switch (delivery.getType()) {
     case WebhookEventType.VISITOR_SUSPECT:
-        review(event.getData().path("request_id").asText());
+        review(delivery.getEvent().orElseThrow());
         break;
-    case WebhookEventType.IDENTIFICATION_COMPLETED:
-        record(event.getData());
+    case WebhookEventType.IDENTIFICATION_REFUSED:
+        alert(delivery.getRefusal().orElseThrow().getReason());
         break;
     default:
         break; // a type added later: acknowledge it and move on
@@ -541,7 +572,7 @@ The proxy key (`fly_px_{production|staging|development}_…`) is required: `buil
 
 Incoming headers follow the sanitize-and-restore sequence: all incoming `X-Fingerly-*`, `Cookie` and `Authorization` headers are stripped, restoring `X-Fingerly-SDK-Platform` only if it matches an exact lowercase native or bridge platform (`ios`, `android`, `react-native`, `react-native-ios`, `react-native-android`, `flutter`, `flutter-ios`, `flutter-android`, `lynx-ios`, `lynx-android`, `capacitor`, `kotlin-multiplatform`). When both `Origin` and a validated `X-Fingerly-SDK-Platform` are absent, the request is rejected locally with `400` (`missing_origin`), and `X-Fingerly-Origin` is never synthesized from `Host`, `Referer` or the request URL. A request carries one channel upstream: with an `Origin`, the proxy sends `X-Fingerly-Origin` and drops the platform header, as the API does on a direct call; without one, it sends the validated `X-Fingerly-SDK-Platform`.
 
-Alongside verified proxy metadata (`X-Fingerly-Host` included), only `Content-Type`, `X-Api-Key`, `User-Agent`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*`, `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes) are forwarded; customer cookies and authorization headers never are, and a visitor header that could not be forwarded is dropped. The proxy reports itself upstream as `java/0.9.0`, which the dashboard shows per proxy.
+Alongside verified proxy metadata (`X-Fingerly-Host` included), only `Content-Type`, `X-Api-Key`, `User-Agent`, `Idempotency-Key`, `Sec-Fetch-*`, `Sec-CH-UA-*`, `Signature`, `Signature-Input` and `Signature-Agent` (each dropped when over 4096 bytes) are forwarded; customer cookies and authorization headers never are, and a visitor header that could not be forwarded is dropped. The proxy reports itself upstream as `java/1.0.0`, which the dashboard shows per proxy.
 
 Only `Content-Type`, `X-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining` and `Retry-After` are relayed back, plus `Cache-Control: no-store`, so nothing on the response names Fingerly. The answer is read whole before anything is relayed, so a truncated one is never passed on as a success.
 
@@ -653,7 +684,7 @@ The vendored synthetic contract snapshot makes tests independent of sibling repo
 <details>
 <summary>Source structure</summary>
 
-`FingerlyClient` holds the options; `EventsService` owns the reads and the list filters, and `Event`, `EventPage` and `EventListParams` are what they speak in, with `Checks`, `Check`, `VisitorTimes`, `Velocity` and `VelocityWindow` hanging off `Event`. It also verifies and consumes events, with `VerifyOptions`, `VerifyResult`, `ConsumeResult` and `EventAlreadyConsumedException`. `DeviceCheckService` spends an event's DeviceCheck token, with `DeviceCheckBits`, `DeviceCheckWrite` and `DeviceCheckWriteResult`. `Webhooks` verifies signatures. `FingerlyProxy` holds every proxy decision, with `ProxyRequest` and `ProxyResponse` as the neutral shapes the adapters translate to. `SharedHttp` is the process-wide connection pool, `BoundedBody` reads every answer within its limit, and `Deadlines` is the one timer thread behind every deadline. `Keys` validates every caller-supplied option before any network access, and `Json` keeps the Jackson configuration in one place so a caller's own `ObjectMapper` cannot change how responses are read.
+`FingerlyClient` holds the options; `EventsService` owns the reads and the list filters, and `EventRead`, `EventList` and `EventListParams` are what they speak in. `EventObject` is the one event shape, with a class per group (`EventPage`, `EventVisitor`, `EventRisk`, `EventSignals` with its `EventSignalGroup` and `EventFiredSignal`, `EventDevice`, `EventDeviceAgent`, `EventSdk`, `EventNetwork`, `EventAsn`, `EventLocation`, `EventVelocity` and `EventVelocityWindow`); `Shape` checks every answer against it before Jackson binds it. It also verifies and consumes events, with `VerifyOptions`, `VerifyResult`, `ConsumeResult` and `EventAlreadyConsumedException`. `DeviceCheckService` spends an event's DeviceCheck token, with `DeviceCheckBits`, `DeviceCheckWrite` and `DeviceCheckWriteResult`. `Webhooks` verifies signatures and parses deliveries into `WebhookEvent`, with `Refusal` for refused identifications. `FingerlyProxy` holds every proxy decision, with `ProxyRequest` and `ProxyResponse` as the neutral shapes the adapters translate to. `SharedHttp` is the process-wide connection pool, `BoundedBody` reads every answer within its limit, and `Deadlines` is the one timer thread behind every deadline. `Keys` validates every caller-supplied option before any network access, and `Json` keeps the Jackson configuration in one place so a caller's own `ObjectMapper` cannot change how responses are read.
 
 </details>
 

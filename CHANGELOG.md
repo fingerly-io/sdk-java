@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.0
+
+- The API is stable from this release, and the SDK follows semantic
+  versioning.
+- `EventObject` is the one event shape, with a class per group:
+  `EventVisitor`, `EventRisk`, `EventSignals` (36 groups, each an
+  `EventSignalGroup` with the `EventFiredSignal`s that counted, plus
+  `getOther()` for groups added later), `EventDevice`, `EventSdk`,
+  `EventNetwork`, `EventVelocity` and the rest. Every key is always sent; a
+  key with no value reads as an empty `Optional`. An answer missing a key is
+  a `FingerlyException` naming the key.
+- `events().get` returns `EventRead` (the event, `hasDocument()`,
+  `getConsumedAt()`, `getDocument()`); `events().list` returns `EventList`.
+- `Webhooks.parse` types the data: the event object for
+  `identification.completed` and `visitor.suspect`, a `Refusal` for
+  `identification.refused`, the raw tree otherwise.
+- `verify` fails as `unidentifiable` when `visitor.identifiable` is false and
+  as `unscored` when `risk` is null.
+- Named values: `Anonymity` (with `NONE`), `StateReason`, and the
+  `instrumentation_detected` group with its `instrumentation` signal.
+
 ## 0.9.0
 
 - `Event.getChecks()` says what each signal group's check found on the event:
