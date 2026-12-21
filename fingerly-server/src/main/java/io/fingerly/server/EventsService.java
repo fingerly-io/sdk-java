@@ -1,14 +1,9 @@
 package io.fingerly.server;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Future;
@@ -27,7 +22,9 @@ public final class EventsService {
     }
 
     /**
-     * Fetches one event by request id.
+     * Fetches one event by request id: the event object, and beside it
+     * whether the archived submission can be read, when the event was
+     * consumed, and the archived document.
      *
      * @param requestId the {@code request_id} returned by identification
      * @throws FingerlyApiException on any non-2xx response.
@@ -39,8 +36,8 @@ public final class EventsService {
      * @throws FingerlyTimeoutException if the request exceeds the client timeout
      * @throws IllegalArgumentException if requestId is null, empty, "." or ".."
      */
-    public Event get(String requestId) {
-        return parseEvent(client.get(eventPath(requestId)));
+    public EventRead get(String requestId) {
+        return EventRead.from(client.get(eventPath(requestId)));
     }
 
     /**
@@ -48,12 +45,12 @@ public final class EventsService {
      * asynchronous code: {@link #get} blocks its caller until the API
      * answers, which must never happen on an event loop.
      *
-     * @return completes with the event, or exceptionally with the same
+     * @return completes with the read, or exceptionally with the same
      *     {@link FingerlyException} subclasses {@link #get} throws
      * @throws IllegalArgumentException if requestId is null, empty, "." or ".."
      */
-    public CompletableFuture<Event> getAsync(String requestId) {
-        return client.getAsync(eventPath(requestId)).thenApply(EventsService::parseEvent);
+    public CompletableFuture<EventRead> getAsync(String requestId) {
+        return client.getAsync(eventPath(requestId)).thenApply(EventRead::from);
     }
 
     /**
@@ -62,8 +59,8 @@ public final class EventsService {
      * @param params the filters; null leaves every one unset
      * @throws FingerlyApiException on any non-2xx response
      */
-    public EventPage list(EventListParams params) {
-        return parsePage(client.get(listPath(params)));
+    public EventList list(EventListParams params) {
+        return EventList.from(client.get(listPath(params)));
     }
 
     /**
@@ -71,12 +68,12 @@ public final class EventsService {
      *
      * @param params the filters, or null for none
      */
-    public CompletableFuture<EventPage> listAsync(EventListParams params) {
-        return client.getAsync(listPath(params)).thenApply(EventsService::parsePage);
+    public CompletableFuture<EventList> listAsync(EventListParams params) {
+        return client.getAsync(listPath(params)).thenApply(EventList::from);
     }
 
     /** Lists events with no filters, so the server applies its own defaults. */
-    public EventPage list() {
+    public EventList list() {
         return list(null);
     }
 
@@ -110,18 +107,20 @@ public final class EventsService {
 
     /**
      * Reads an event and checks, in this order, stopping at the first that
-     * fails: it exists ({@code not_found}), it is no older than
-     * {@code maxAgeSeconds} ({@code too_old}, also when {@code occurred_at}
-     * is missing or unreadable), it carries the expected tag when one is set
-     * ({@code tag_mismatch}), it was identifiable ({@code unidentifiable})
-     * and scored ({@code unscored}). When every check passes and consuming
-     * is on, it then consumes the event ({@code already_consumed} when
-     * another call did first).
+     * fails: it exists ({@code not_found}), its {@code occurred_at} is no
+     * older than {@code maxAgeSeconds} ({@code too_old}), it carries the
+     * expected tag when one is set ({@code tag_mismatch}), its
+     * {@code visitor.identifiable} is true ({@code unidentifiable}) and its
+     * {@code risk} is not null ({@code unscored}). When every check passes
+     * and consuming is on, it then consumes the event
+     * ({@code already_consumed} when another call did first).
      *
-     * <p>The suspect score, level and triggers are never looked at: apply
-     * your own policy to them after {@link VerifyResult#isOk()}.
+     * <p>The score, level and signals are never looked at: apply your own
+     * policy to them after {@link VerifyResult#isOk()}.
      *
      * @param options the checks, or null for {@link VerifyOptions#defaults()}
+     * @throws FingerlyException if the answer is not the documented event
+     *     read, such as one missing {@code occurred_at}
      * @throws FingerlyApiException on any answer other than
      *     {@code 404 event_not_found} and {@code 409 event_already_consumed},
      *     including {@code 404 event_pending}, which is not a verdict: read
@@ -172,10 +171,10 @@ public final class EventsService {
                 }
                 return;
             }
-            Event event;
+            EventObject event;
             String reason;
             try {
-                event = parseVerifiedEvent(body);
+                event = EventRead.from(body).getEvent();
                 reason = check(event, checks);
             } catch (RuntimeException unreadable) {
                 result.completeExceptionally(unreadable);
@@ -215,64 +214,21 @@ public final class EventsService {
     }
 
     /** The first check before consumption that fails, or null when all pass. */
-    private static String check(Event event, VerifyOptions checks) {
-        Instant occurred = rfc3339(event.getRaw().path("occurred_at"));
-        if (occurred == null || Duration.between(occurred, Instant.now())
+    private static String check(EventObject event, VerifyOptions checks) {
+        if (Duration.between(event.getOccurredAt(), Instant.now())
                 .compareTo(Duration.ofSeconds(checks.getMaxAgeSeconds())) > 0) {
             return VerifyResult.REASON_TOO_OLD;
         }
-        if (checks.getTag() != null) {
-            String tag = event.getTag() == null ? "" : event.getTag();
-            if (!tag.equals(checks.getTag())) {
-                return VerifyResult.REASON_TAG_MISMATCH;
-            }
+        if (checks.getTag() != null && !checks.getTag().equals(event.getTag().orElse(""))) {
+            return VerifyResult.REASON_TAG_MISMATCH;
         }
-        if (event.getVisitorId() == null || event.getVisitorId().isEmpty()) {
+        if (!event.getVisitor().isIdentifiable()) {
             return VerifyResult.REASON_UNIDENTIFIABLE;
         }
-        if (!event.isScored()) {
+        if (event.getRisk().isEmpty()) {
             return VerifyResult.REASON_UNSCORED;
         }
         return null;
-    }
-
-    /** Reads an RFC 3339 timestamp, or null when it is missing or unreadable. */
-    private static Instant rfc3339(JsonNode node) {
-        if (!node.isTextual()) {
-            return null;
-        }
-        try {
-            return OffsetDateTime.parse(node.asText(), DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant();
-        } catch (DateTimeParseException unreadable) {
-            return null;
-        }
-    }
-
-    /**
-     * Parses an event for {@link #verifyAsync(String, VerifyOptions)}, where
-     * an unreadable {@code occurred_at} fails the age check rather than the
-     * read. {@link Event#getRaw()} keeps the body as sent.
-     */
-    private static Event parseVerifiedEvent(byte[] body) {
-        JsonNode tree = Json.tree(body);
-        JsonNode bound = tree;
-        if (tree.isObject() && tree.has("occurred_at")) {
-            JsonNode occurred = tree.get("occurred_at");
-            boolean readable;
-            try {
-                readable = occurred.isNull() || occurred.isTextual()
-                        && (occurred.asText().isEmpty() || Instant.parse(occurred.asText()) != null);
-            } catch (DateTimeParseException unreadable) {
-                readable = false;
-            }
-            if (!readable) {
-                bound = tree.deepCopy();
-                ((ObjectNode) bound).remove("occurred_at");
-            }
-        }
-        Event event = Json.convert(bound, Event.class);
-        event.setRaw(tree, new String(body, StandardCharsets.UTF_8));
-        return event;
     }
 
     private static Throwable unwrap(Throwable failure) {
@@ -293,20 +249,6 @@ public final class EventsService {
 
     private static String listPath(EventListParams params) {
         return "/events" + (params == null ? "" : params.query());
-    }
-
-    private static Event parseEvent(byte[] body) {
-        JsonNode tree = Json.tree(body);
-        Event event = Json.convert(tree, Event.class);
-        event.setRaw(tree, new String(body, StandardCharsets.UTF_8));
-        return event;
-    }
-
-    private static EventPage parsePage(byte[] body) {
-        JsonNode tree = Json.tree(body);
-        EventPage page = Json.convert(tree, EventPage.class);
-        page.setRaw(tree, new String(body, StandardCharsets.UTF_8));
-        return page;
     }
 
     private static String encodeSegment(String value) {

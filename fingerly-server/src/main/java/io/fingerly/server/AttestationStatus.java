@@ -2,7 +2,7 @@ package io.fingerly.server;
 
 /**
  * The detail behind {@link AttestationState}, as the exact strings of
- * {@code attestation.status} in {@link Event#getDocument()}.
+ * {@code attestation.status} in {@link EventRead#getDocument()}.
  */
 public final class AttestationStatus {
 

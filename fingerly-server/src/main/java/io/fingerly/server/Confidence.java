@@ -1,6 +1,10 @@
 package io.fingerly.server;
 
-/** The {@link EventTrigger#getConfidence()} values, as the exact strings the API sends. */
+/**
+ * The {@link EventSignalGroup#getConfidence()} and
+ * {@link EventFiredSignal#getConfidence()} values, as the exact strings the
+ * API sends.
+ */
 public final class Confidence {
 
     private Confidence() {}

@@ -1,14 +1,15 @@
 package io.fingerly.server;
 
 /**
- * The {@link Event#getSuspectLevel()} bands, as the exact strings the API sends.
+ * The {@link EventRisk#getLevel()} bands, as the exact strings the API sends.
  *
- * <p>The accessor stays a plain string, null when the event was not scored.
+ * <p>The accessor stays a plain string. {@link EventObject#getRisk()} is
+ * empty when the event was not scored.
  *
  * <pre>{@code
- * if (SuspectLevel.HIGH.equals(event.getSuspectLevel())) {
- *     return "review";
- * }
+ * boolean review = event.getRisk()
+ *         .map(risk -> SuspectLevel.HIGH.equals(risk.getLevel()))
+ *         .orElse(false);
  * }</pre>
  */
 public final class SuspectLevel {

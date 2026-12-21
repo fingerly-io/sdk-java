@@ -1,9 +1,9 @@
 package io.fingerly.server;
 
 /**
- * The {@link Event#getPlatform()} scoring profiles, as the exact strings the
- * API sends. {@link Event#getSdkPlatform()} is what the SDK called itself and
- * is not one of these.
+ * The {@link EventDevice#getPlatform()} scoring profiles, as the exact strings
+ * the API sends. {@link EventSdk#getPlatform()} is what the SDK called itself
+ * and is not one of these.
  */
 public final class Platform {
 

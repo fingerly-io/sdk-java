@@ -3,8 +3,8 @@ package io.fingerly.server;
 import java.util.Optional;
 
 /**
- * The AI agent behind an event whose {@link Event#getVisitorKind()} is
- * {@link VisitorKind#AI_BOT}.
+ * The AI agent behind an event whose {@link EventVisitor#getKind()} is
+ * {@link VisitorKind#AI_BOT}, or behind an agent sighting.
  *
  * <p>The verification result is {@link AiVerificationResult#PASS} (confirmed
  * to come from the operator it names), {@link AiVerificationResult#FAIL} (the
@@ -20,7 +20,7 @@ import java.util.Optional;
  * verification result is {@link AiVerificationResult#PASS}:
  *
  * <pre>{@code
- * event.getAi().ifPresent(ai -> {
+ * event.getVisitor().getAi().ifPresent(ai -> {
  *     if (AiAgentId.CHATGPT_AGENT.equals(ai.getId().orElse(null))
  *             && AiVerificationResult.PASS.equals(ai.getVerification().getResult())) {
  *         // OpenAI's agent, verified
@@ -32,9 +32,9 @@ import java.util.Optional;
  * {@link #getRuntime()} and the verification values are plain strings, so a
  * value the API adds later still decodes.
  *
- * <p>No getter of an {@code AiAgent} you are handed returns null: an answer
- * missing a field the API always sends is not passed on as an AI agent, so
- * {@link Event#getAi()} and {@link AgentSighting#getAi()} are then empty.
+ * <p>No getter of an {@code AiAgent} you are handed returns null. An event
+ * whose agent lacks a field the API always sends is refused as a whole; a
+ * sighting answer is lenient, and {@link AgentSighting#getAi()} is then empty.
  * {@link #getId()} and {@link #getProvider()} are empty when the agent did
  * not name itself.
  */
@@ -50,6 +50,18 @@ public final class AiAgent {
     private AiVerification verification;
 
     AiAgent() {}
+
+    /** The keys an event's {@code visitor.ai} always carries. */
+    static void check(Shape shape) {
+        shape.nullableText("id")
+                .text("name")
+                .nullableText("provider")
+                .text("provider_name")
+                .text("purpose")
+                .text("runtime")
+                .bool("declared")
+                .object("verification", verification -> verification.text("method").text("result"));
+    }
 
     /**
      * The agent when it carries every field the API always sends, otherwise

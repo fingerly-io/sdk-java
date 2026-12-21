@@ -1,6 +1,6 @@
 package io.fingerly.server;
 
-/** The {@link Event#getVisitorKind()} values, as the exact strings the API sends. */
+/** The {@link EventVisitor#getKind()} values, as the exact strings the API sends. */
 public final class VisitorKind {
 
     private VisitorKind() {}

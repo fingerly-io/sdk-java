@@ -2,7 +2,7 @@ package io.fingerly.server;
 
 /**
  * The server's verdict on a native event's hardware evidence, as the exact
- * strings of {@code attestation.state} in {@link Event#getDocument()}.
+ * strings of {@code attestation.state} in {@link EventRead#getDocument()}.
  *
  * <pre>{@code
  * String state = event.getDocument().path("attestation").path("state").asText();

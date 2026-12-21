@@ -25,16 +25,16 @@ public final class VerifyReason {
     /** No event has this request id: never issued, or past retention. */
     public static final String NOT_FOUND = "not_found";
 
-    /** The event is older than the age limit, or its time is unreadable. */
+    /** The event is older than the age limit. */
     public static final String TOO_OLD = "too_old";
 
     /** The event's tag is not the expected one. */
     public static final String TAG_MISMATCH = "tag_mismatch";
 
-    /** The submission was unidentifiable: its {@code visitor_id} is empty. */
+    /** The submission was unidentifiable: its {@code visitor.identifiable} is false. */
     public static final String UNIDENTIFIABLE = "unidentifiable";
 
-    /** The event was not scored. */
+    /** The event was not scored: its {@code risk} is null. */
     public static final String UNSCORED = "unscored";
 
     /** Another call consumed the event first. */

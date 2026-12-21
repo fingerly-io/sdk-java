@@ -1,5 +1,14 @@
 package io.fingerly.server;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.function.Consumer;
+
 /** Bodies the tests reuse, kept out of the assertions that read them. */
 final class Fixtures {
 
@@ -8,33 +17,66 @@ final class Fixtures {
     static final String PUBLIC_KEY = "fly_pk_development_test";
     static final String REQUEST_ID = "0199a963-e400-7000-8000-000000000001";
 
+    static final Path CONTRACT =
+            Path.of(System.getProperty("fingerly.contract.dir", "../contract"));
+
     private Fixtures() {}
 
-    /** A minimal event carrying every field the API always sends. */
-    static String event() {
-        return event("");
+    /** The vendored {@code fixtures.json}. */
+    static JsonNode contract() {
+        try {
+            return Json.MAPPER.readTree(Files.readAllBytes(CONTRACT.resolve("fixtures.json")));
+        } catch (IOException cause) {
+            throw new UncheckedIOException(cause);
+        }
+    }
+
+    /** One response fixture of {@code fixtures.json} by name: status, schema and body. */
+    static JsonNode response(String name) {
+        for (JsonNode fixture : contract().path("responses")) {
+            if (name.equals(fixture.path("name").asText())) {
+                return fixture;
+            }
+        }
+        throw new AssertionError("no fixture named " + name);
+    }
+
+    /** A copy of one fixture's body, free to edit. */
+    static ObjectNode body(String name) {
+        return response(name).path("body").deepCopy();
     }
 
     /**
-     * The same event with extra JSON members spliced in.
-     *
-     * @param extra a fragment such as {@code "tag": "checkout:1",}
+     * The contract's web event object, with {@link #REQUEST_ID} and an
+     * {@code occurred_at} of now, so a verify test sees a fresh event.
      */
-    static String event(String extra) {
-        return "{"
-                + extra
-                + "\"request_id\":\"" + REQUEST_ID + "\","
-                + "\"visitor_id\":\"visitor-test\","
-                + "\"occurred_at\":\"2026-09-17T12:00:00Z\","
-                + "\"state\":\"enriched\","
-                + "\"environment\":\"development\","
-                + "\"platform\":\"web\","
-                + "\"sdk_platform\":\"web\","
-                + "\"sdk_version\":\"0.1.0\","
-                + "\"ip_network\":\"203.0.113.0/24\","
-                + "\"triggers\":[],"
-                + "\"has_document\":false"
-                + "}";
+    static ObjectNode eventObject() {
+        ObjectNode event = body("event_web");
+        event.put("request_id", REQUEST_ID);
+        event.put("occurred_at", Instant.now().toString());
+        return event;
+    }
+
+    /** An event read answer around {@link #eventObject()}. */
+    static String event() {
+        return event(edit -> { });
+    }
+
+    /** An event read answer around {@link #eventObject()}, changed by {@code edit} first. */
+    static String event(Consumer<ObjectNode> edit) {
+        ObjectNode event = eventObject();
+        edit.accept(event);
+        ObjectNode read = Json.MAPPER.createObjectNode();
+        read.set("event", event);
+        read.put("has_document", false);
+        read.putNull("consumed_at");
+        read.putNull("document");
+        return read.toString();
+    }
+
+    /** One nested object of an event object, to edit in place. */
+    static ObjectNode at(ObjectNode event, String key) {
+        return (ObjectNode) event.get(key);
     }
 
     /** The API's structured error envelope. */

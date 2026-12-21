@@ -301,7 +301,7 @@ class FingerlyClientTest {
                 throw new IllegalStateException(cause);
             }
         })) {
-            assertEquals(REQUEST_ID, client(api).events().get(REQUEST_ID).getRequestId());
+            assertEquals(REQUEST_ID, client(api).events().get(REQUEST_ID).getEvent().getRequestId());
         }
     }
 
@@ -412,9 +412,10 @@ class FingerlyClientTest {
 
     @Test
     void decodesOccurredAtAsAnInstant() throws IOException {
-        try (FakeApi api = FakeApi.json(200, Fixtures.event())) {
-            Event event = client(api).events().get(REQUEST_ID);
-            assertEquals(Instant.parse("2026-09-17T12:00:00Z"), event.getOccurredAt());
+        String body = Fixtures.event(event -> event.put("occurred_at", "2026-09-17T14:00:00.250+02:00"));
+        try (FakeApi api = FakeApi.json(200, body)) {
+            EventObject event = client(api).events().get(REQUEST_ID).getEvent();
+            assertEquals(Instant.parse("2026-09-17T12:00:00.250Z"), event.getOccurredAt());
         }
     }
 }

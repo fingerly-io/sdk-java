@@ -1,6 +1,6 @@
 package io.fingerly.server;
 
-/** The {@link Event#getEnvironment()} values, as the exact strings the API sends. */
+/** The {@link EventObject#getEnvironment()} values, as the exact strings the API sends. */
 public final class Environment {
 
     private Environment() {}

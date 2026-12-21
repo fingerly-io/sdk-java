@@ -45,7 +45,7 @@ class ConstantsTest {
             "ai_spoofed", "automation", "fetch_metadata_missing", "web_ticket_missing", "web_ticket_invalid",
             "antidetect_browser", "virtual_machine", "fingerprint_suppressed", "identity_obfuscated", "privacy_settings",
             "embedded_web_view", "remote_control", "emulator", "root_apps", "bootloader_unlocked", "app_cloner",
-            "jailbreak", "simulator", "frida", "mitm_attack", "active_call", "attestation_missing",
+            "jailbreak", "simulator", "instrumentation", "mitm_attack", "active_call", "attestation_missing",
             "attestation_downgrade", "repeated_reinstall", "device_activity_high",
             "device_activity_very_high", "play_device_integrity_failed", "play_app_unrecognized",
             "attestation_failed", "report_incomplete", "probe_errors", "custom_root_ca",
@@ -56,7 +56,7 @@ class ConstantsTest {
             "tor", "datacenter_proxy", "residential_proxy", "vpn", "ip_blocklist", "ip_reputation",
             "network_anomaly", "location_spoofing", "ios_simulator", "android_emulator",
             "virtual_machine", "jailbroken_device", "rooted_device", "bootloader_unlocked", "cloned_app", "device_farm",
-            "mitm_attack", "frida_detected", "browser_tampering", "fingerprint_suppressed",
+            "mitm_attack", "instrumentation_detected", "browser_tampering", "fingerprint_suppressed",
             "identity_obfuscated", "developer_tools", "remote_control", "bot", "high_activity", "incognito_mode",
             "privacy_settings", "embedded_web_view", "active_call", "attestation_missing",
             "attestation_failed", "device_inconsistent", "report_incomplete", "custom_root_ca",
@@ -142,23 +142,56 @@ class ConstantsTest {
                 .path(property).path("enum");
         assertTrue(values.isArray() && values.size() > 0, schema + "." + property + " declares no enum");
         Set<String> out = new HashSet<>();
-        values.forEach(value -> out.add(value.asText()));
+        // A nullable enum lists null among its values; null is no constant.
+        values.forEach(value -> {
+            if (!value.isNull()) {
+                out.add(value.asText());
+            }
+        });
         return out;
     }
 
+    private static Set<String> values(Class<?> type) {
+        return new HashSet<>(constants(type).values());
+    }
+
     @Test
-    void checkAndTriggerConstantsMatchTheContract() throws IOException {
-        assertEquals(contractEnum("CheckOut", "result"),
-                new HashSet<>(constants(CheckResult.class).values()));
-        assertEquals(contractEnum("CheckOut", "confidence"),
-                new HashSet<>(constants(Confidence.class).values()));
-        assertEquals(contractEnum("EventTriggerOut", "group"), new HashSet<>(SERVER_GROUPS));
-        assertEquals(contractEnum("EventTriggerOut", "confidence"),
-                new HashSet<>(constants(Confidence.class).values()));
-        Set<String> signals = new HashSet<>(constants(Signal.class).values());
-        for (String signal : contractEnum("EventTriggerOut", "signal")) {
+    void signalGroupConstantsMatchTheContract() throws IOException {
+        assertEquals(contractEnum("EventSignalGroup", "result"), values(CheckResult.class));
+        assertEquals(contractEnum("EventSignalGroup", "reason"), values(CheckReason.class));
+        assertEquals(contractEnum("EventSignalGroup", "confidence"), values(Confidence.class));
+        assertEquals(contractEnum("EventFiredSignal", "confidence"), values(Confidence.class));
+        assertEquals(contractEnum("SignalGroupOut", "key"), new HashSet<>(SERVER_GROUPS));
+        assertEquals(new HashSet<>(EventSignals.GROUPS), new HashSet<>(SERVER_GROUPS));
+        assertEquals(contractEnum("SignalMemberOut", "signal"), new HashSet<>(SERVER_DETECTORS));
+        Set<String> signals = values(Signal.class);
+        for (String signal : contractEnum("EventFiredSignal", "signal")) {
             assertTrue(signals.contains(signal), "no Signal constant for " + signal);
         }
+    }
+
+    @Test
+    void eventObjectConstantsMatchTheContract() throws IOException {
+        assertEquals(contractEnum("EventObject", "state_reason"), values(StateReason.class));
+        assertEquals(contractEnum("EventObject", "environment"), values(Environment.class));
+        assertEquals(contractEnum("EventNetwork", "anonymity"), values(Anonymity.class));
+        assertEquals(contractEnum("EventDevice", "platform"), values(Platform.class));
+        assertEquals(contractEnum("EventDevice", "kind"), values(DeviceKind.class));
+        assertEquals(contractEnum("EventDevice", "os"), values(OperatingSystem.class));
+        assertEquals(contractEnum("EventSDK", "platform"), values(SdkPlatform.class));
+        assertEquals(contractEnum("EventRisk", "level"), values(SuspectLevel.class));
+        assertEquals(contractEnum("EventAI", "purpose"), values(AiPurpose.class));
+        assertEquals(contractEnum("EventAI", "runtime"), values(AiRuntime.class));
+        assertEquals(contractEnum("EventAIVerification", "method"), values(AiVerificationMethod.class));
+        assertEquals(contractEnum("EventAIVerification", "result"), values(AiVerificationResult.class));
+        assertEquals(contractEnum("EventAI", "id"), values(AiAgentId.class));
+        assertEquals(contractEnum("EventAI", "provider"), values(AiProvider.class));
+        // The constants also name values outside the event object: pending
+        // is a read error, unknown a sighting's kind, and expired or revoked
+        // keys refuse before any webhook.
+        assertTrue(values(EventState.class).containsAll(contractEnum("EventObject", "state")));
+        assertTrue(values(VisitorKind.class).containsAll(contractEnum("EventVisitor", "kind")));
+        assertTrue(values(RefusalReason.class).containsAll(contractEnum("Refusal", "reason")));
     }
 
     @Test
@@ -189,7 +222,10 @@ class ConstantsTest {
         assertConstants(EventState.class, "pending", "enriched", "unavailable");
         assertConstants(Environment.class, "production", "staging", "development");
         assertConstants(Platform.class, "web", "android", "ios");
-        assertConstants(AnonymityNetwork.class, "tor", "relay", "vpn", "proxy", "hosting");
+        assertConstants(Anonymity.class, "tor", "relay", "vpn", "proxy", "hosting", "none");
+        assertConstants(StateReason.class, "no-ip-database", "client-address-unusable",
+                "ip-database-not-loaded", "ip-database-record-unreadable", "no-enricher-configured",
+                "unknown");
         assertConstants(DeviceKind.class, "desktop", "mobile", "tablet", "server");
         assertConstants(Browser.class,
                 "Brave", "Chrome", "DuckDuckGo", "Edge", "Firefox", "Opera", "Safari", "Samsung Internet",
@@ -230,9 +266,6 @@ class ConstantsTest {
 
     @Test
     void existingConstantsAreTheSameStrings() {
-        assertEquals(Signal.ATTESTATION_FAILED, EventTrigger.SIGNAL_ATTESTATION_FAILED);
-        assertEquals(Signal.BROWSER_TAMPERING, EventTrigger.SIGNAL_BROWSER_TAMPERING);
-        assertEquals(Signal.SECONDARY_USER_PROFILE, EventTrigger.SIGNAL_SECONDARY_USER_PROFILE);
         assertEquals(VerifyReason.NOT_FOUND, VerifyResult.REASON_NOT_FOUND);
         assertEquals(VerifyReason.ALREADY_CONSUMED, VerifyResult.REASON_ALREADY_CONSUMED);
     }
@@ -252,25 +285,27 @@ class ConstantsTest {
 
     @Test
     void unknownServerValuesStillDecode() throws IOException {
-        String extra = "\"suspect_level\":\"severe\","
-                + "\"suspect_score\":90,"
-                + "\"anonymity_network\":\"mesh\","
-                + "\"triggers\":[{\"signal\":\"a_signal_from_the_future\",\"weight\":9},"
-                + "{\"signal\":\"fingerprint_suppressed\",\"weight\":4,\"confidence\":\"certain\"}],";
-        String body = Fixtures.event(extra).replace("\"triggers\":[],", "");
+        String body = Fixtures.event(event -> {
+            Fixtures.at(event, "risk").put("score", 90).put("level", "severe");
+            Fixtures.at(event, "network").put("anonymity", "mesh");
+            Fixtures.at(Fixtures.at(event, "signals"), Signal.FINGERPRINT_SUPPRESSED)
+                    .put("result", CheckResult.FOUND).put("confidence", "certain")
+                    .putArray("fired").addObject().put("signal", "a_signal_from_the_future")
+                    .put("weight", 9).put("confidence", "certain");
+        });
         try (FakeApi api = FakeApi.json(200, body)) {
-            Event event = FingerlyClient.builder().secretKey(SECRET_KEY).allowInsecureLoopback(true)
-                    .endpoint(api.url()).build().events().get(REQUEST_ID);
+            EventObject event = FingerlyClient.builder().secretKey(SECRET_KEY).allowInsecureLoopback(true)
+                    .endpoint(api.url()).build().events().get(REQUEST_ID).getEvent();
 
-            assertEquals("severe", event.getSuspectLevel());
-            assertEquals("unknown", route(event.getSuspectLevel()));
-            assertEquals("mesh", event.getAnonymityNetwork());
+            EventRisk risk = event.getRisk().orElseThrow();
+            assertEquals("severe", risk.getLevel());
+            assertEquals("unknown", route(risk.getLevel()));
+            assertFalse(SuspectLevel.HIGH.equals(risk.getLevel()));
+            assertEquals("mesh", event.getNetwork().orElseThrow().getAnonymity().orElseThrow());
             assertEquals(EventState.ENRICHED, event.getState());
-            assertEquals("a_signal_from_the_future", event.getTriggers().get(0).getSignal());
-            assertEquals("certain", event.getTriggers().get(1).getConfidence());
-            assertTrue(event.getTriggers().stream()
-                    .anyMatch(t -> Signal.FINGERPRINT_SUPPRESSED.equals(t.getSignal())));
-            assertFalse(SuspectLevel.HIGH.equals(event.getSuspectLevel()));
+            EventSignalGroup group = event.getSignals().orElseThrow().getFingerprintSuppressed().orElseThrow();
+            assertEquals("certain", group.getConfidence().orElseThrow());
+            assertEquals("a_signal_from_the_future", group.getFired().get(0).getSignal());
         }
     }
 

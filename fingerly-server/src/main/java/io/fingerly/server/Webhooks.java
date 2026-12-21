@@ -107,15 +107,31 @@ public final class Webhooks {
     }
 
     /**
-     * Parses a delivery's envelope.
+     * Parses a delivery: the envelope, and its data typed by the event type.
+     * {@code identification.completed} and {@code visitor.suspect} carry the
+     * event object ({@link WebhookEvent#getEvent()}),
+     * {@code identification.refused} a {@link Refusal}
+     * ({@link WebhookEvent#getRefusal()}), and any other type its data as
+     * sent ({@link WebhookEvent#getData()}).
      *
      * <p>Verify the bytes before calling this: parsing an unverified body is
      * trusting whoever sent it.
      *
-     * @throws FingerlyException if the body is not a Fingerly webhook envelope
+     * <pre>{@code
+     * if (!Webhooks.verify(secret, body, timestamp, signature)) {
+     *     return ResponseEntity.badRequest().build();
+     * }
+     * WebhookEvent delivery = Webhooks.parse(body);
+     * delivery.getEvent().ifPresent(event -> {
+     *     // event.getVisitor(), event.getRisk()
+     * });
+     * }</pre>
+     *
+     * @throws FingerlyException if the body is not a Fingerly webhook
+     *     envelope, or its data is not the shape its type documents
      */
     public static WebhookEvent parse(byte[] payload) {
-        return Json.convert(Json.tree(payload), WebhookEvent.class);
+        return WebhookEvent.from(payload);
     }
 
     /** Reports whether the signed time is within tolerance of now. */

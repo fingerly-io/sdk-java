@@ -4,19 +4,21 @@ package io.fingerly.server;
  * The signal identifiers Fingerly reports, as the exact strings the API sends.
  *
  * <p>Two kinds of identifier share this vocabulary: signals and the groups
- * they are scored under. {@link EventTrigger#getSignal()} carries the signal,
- * such as {@link #VPN_PUBLIC}, and {@link EventTrigger#getGroup()} its group,
- * such as {@link #VPN}, so one VPN can be several triggers of one group.
- * {@link Checks} is keyed by group. Many groups have a single signal of the
- * same name, such as {@link #TOR} or {@link #FINGERPRINT_SUPPRESSED}.
+ * they are scored under. {@link EventSignals} is keyed by group, such as
+ * {@link #VPN}, and each group's {@link EventSignalGroup#getFired()} lists
+ * the signals that counted, such as {@link #VPN_PUBLIC}, so one VPN can be
+ * several signals of one group. Many groups have a single signal of the same
+ * name, such as {@link #TOR} or {@link #FINGERPRINT_SUPPRESSED}.
  *
  * <p>The accessors stay plain strings, so a signal the server adds after this
  * SDK was released reads normally: compare with {@code equals} or
  * {@code switch}, and keep a default branch for values not listed here.
  *
  * <pre>{@code
- * boolean suppressed = event.getTriggers().stream()
- *         .anyMatch(t -> Signal.FINGERPRINT_SUPPRESSED.equals(t.getGroup()));
+ * boolean suppressed = event.getSignals()
+ *         .flatMap(signals -> signals.get(Signal.FINGERPRINT_SUPPRESSED))
+ *         .map(group -> CheckResult.FOUND.equals(group.getResult()))
+ *         .orElse(false);
  * }</pre>
  */
 public final class Signal {
@@ -158,11 +160,11 @@ public final class Signal {
     /** Group and detector: a proxy intercepting the app's own TLS. */
     public static final String MITM_ATTACK = "mitm_attack";
 
-    /** Group: an instrumentation framework is attached to the process. */
-    public static final String FRIDA_DETECTED = "frida_detected";
+    /** Group: an instrumentation toolkit is attached to the app's process. */
+    public static final String INSTRUMENTATION_DETECTED = "instrumentation_detected";
 
-    /** Detector: an instrumentation framework attached to the process. */
-    public static final String FRIDA = "frida";
+    /** Detector: an instrumentation toolkit attached to the app's process. */
+    public static final String INSTRUMENTATION = "instrumentation";
 
     /** Group: the runtime was edited, claims an identity it does not have, or reused a freshness ticket. */
     public static final String BROWSER_TAMPERING = "browser_tampering";

@@ -13,7 +13,7 @@ import java.util.List;
  * <p>An unset filter is not sent, so the server applies its own default.
  *
  * <pre>{@code
- * EventPage page = fingerly.events().list(
+ * EventList page = fingerly.events().list(
  *     EventListParams.builder().level(SuspectLevel.HIGH).limit(50).build());
  * }</pre>
  */

@@ -2,6 +2,7 @@ package io.fingerly.server;
 
 import static io.fingerly.server.Fixtures.REQUEST_ID;
 import static io.fingerly.server.Fixtures.SECRET_KEY;
+import static io.fingerly.server.Fixtures.at;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -9,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,70 +27,55 @@ class EventsServiceTest {
     }
 
     @Test
-    void decodesAnEventAndKeepsTheRawBody() throws IOException {
-        String extra = "\"tag\":\"checkout:8412\","
-                + "\"suspect_score\":37,"
-                + "\"suspect_level\":\"high\","
-                + "\"future_field\":\"kept\",";
-        try (FakeApi api = FakeApi.json(200, Fixtures.event(extra))) {
-            Event event = client(api).events().get(REQUEST_ID);
-
-            assertEquals("checkout:8412", event.getTag());
-            assertEquals("high", event.getSuspectLevel());
-            assertEquals(Optional.of(37), event.getSuspectScore());
-            assertTrue(event.isScored());
-            // A field added after this SDK shipped is still reachable.
-            assertEquals("kept", event.getRaw().path("future_field").asText());
-        }
-    }
-
-    @Test
-    void decodesTheProjectId() throws IOException {
-        String extra = "\"project_id\":\"0199a963-e400-7000-8000-0000000000a1\",";
-        try (FakeApi api = FakeApi.json(200, Fixtures.event(extra))) {
-            Event event = client(api).events().get(REQUEST_ID);
-
-            assertEquals("0199a963-e400-7000-8000-0000000000a1", event.getProjectId());
-        }
-    }
-
-    @Test
-    void decodesAnEventWithoutAProjectId() throws IOException {
-        // Servers older than projects do not send the field.
-        try (FakeApi api = FakeApi.json(200, Fixtures.event())) {
-            Event event = client(api).events().get(REQUEST_ID);
+    void decodesAnEventReadAndKeepsTheRawBody() throws IOException {
+        String body = Fixtures.event(event -> {
+            event.put("tag", "checkout:8412");
+            at(event, "risk").put("score", 37).put("level", SuspectLevel.HIGH);
+            event.put("future_field", "kept");
+        });
+        try (FakeApi api = FakeApi.json(200, body)) {
+            EventRead read = client(api).events().get(REQUEST_ID);
+            EventObject event = read.getEvent();
 
             assertEquals(REQUEST_ID, event.getRequestId());
-            assertNull(event.getProjectId());
+            assertEquals(Optional.of("checkout:8412"), event.getTag());
+            assertEquals(SuspectLevel.HIGH, event.getRisk().orElseThrow().getLevel());
+            assertEquals(37, event.getRisk().orElseThrow().getScore());
+            assertFalse(read.hasDocument());
+            assertFalse(read.getConsumedAt().isPresent());
+            assertNull(read.getDocument());
+            // A key added after this SDK shipped is still reachable.
+            assertEquals("kept", event.getRaw().path("future_field").asText());
+            assertEquals("kept", read.getRaw().path("event").path("future_field").asText());
         }
     }
 
     @Test
-    void decodesTriggers() throws IOException {
-        String extra = "\"triggers\":[{\"signal\":\"tor\",\"weight\":14,\"confidence\":\"high\"}],";
-        // The fixture's own empty triggers come after, so this one wins.
-        String body = Fixtures.event(extra).replace("\"triggers\":[],", "");
-        try (FakeApi api = FakeApi.json(200, body)) {
-            Event event = client(api).events().get(REQUEST_ID);
+    void decodesTheConsumedTimeAndTheDocument() throws IOException {
+        JsonNode archived = Fixtures.body("event_read_archived");
+        try (FakeApi api = FakeApi.json(200, archived.toString())) {
+            EventRead read = client(api).events().get(REQUEST_ID);
 
-            assertEquals(1, event.getTriggers().size());
-            assertEquals("tor", event.getTriggers().get(0).getSignal());
-            assertEquals(14, event.getTriggers().get(0).getWeight());
-            assertEquals("high", event.getTriggers().get(0).getConfidence());
+            assertTrue(read.hasDocument());
+            assertEquals(Instant.parse(archived.path("consumed_at").asText()),
+                    read.getConsumedAt().orElseThrow());
+            assertEquals(archived.path("document"), read.getDocument());
         }
     }
 
     @Test
     void unscoredIsNotZero() throws IOException {
-        try (FakeApi api = FakeApi.json(200, Fixtures.event("\"suspect_score\":null,"))) {
-            Event event = client(api).events().get(REQUEST_ID);
-            assertFalse(event.isScored());
-            assertEquals(Optional.empty(), event.getSuspectScore());
+        try (FakeApi api = FakeApi.json(200, Fixtures.event(event -> {
+            event.putNull("risk");
+            event.putNull("signals");
+        }))) {
+            EventObject event = client(api).events().get(REQUEST_ID).getEvent();
+            assertEquals(Optional.empty(), event.getRisk());
+            assertEquals(Optional.empty(), event.getSignals());
         }
-        try (FakeApi api = FakeApi.json(200, Fixtures.event("\"suspect_score\":0,"))) {
-            Event event = client(api).events().get(REQUEST_ID);
-            assertTrue(event.isScored(), "a zero score is still a score");
-            assertEquals(Optional.of(0), event.getSuspectScore());
+        try (FakeApi api = FakeApi.json(200, Fixtures.event(event -> at(event, "risk").put("score", 0)))) {
+            EventObject event = client(api).events().get(REQUEST_ID).getEvent();
+            assertEquals(0, event.getRisk().orElseThrow().getScore(), "a zero score is still a score");
         }
     }
 
@@ -105,22 +93,32 @@ class EventsServiceTest {
     }
 
     @Test
-    void anAiAgentMissingAFieldIsAbsent() throws IOException {
-        String broken = "\"visitor_kind\":\"ai_bot\",\"ai\":{\"id\":\"gptbot\",\"name\":\"GPTBot\","
-                + "\"provider\":\"openai\",\"provider_name\":\"OpenAI\",\"purpose\":\"training\",\"runtime\":\"provider_cloud\",\"declared\":true,"
-                + "\"verification\":null},";
-        try (FakeApi api = FakeApi.json(200, Fixtures.event(broken))) {
-            Event event = client(api).events().get(REQUEST_ID);
-            assertEquals(VisitorKind.AI_BOT, event.getVisitorKind());
-            assertFalse(event.getAi().isPresent(), "a present agent never returns null from a getter");
+    void aFlatEventIsRefusedRatherThanReadAsNulls() throws IOException {
+        String flat = "{\"request_id\":\"" + REQUEST_ID + "\",\"visitor_id\":\"v1\","
+                + "\"occurred_at\":\"2026-09-17T12:00:00Z\",\"suspect_score\":12}";
+        try (FakeApi api = FakeApi.json(200, flat)) {
+            FingerlyException failure = assertThrows(FingerlyException.class,
+                    () -> client(api).events().get(REQUEST_ID));
+            assertEquals("Fingerly API returned an unexpected EventRead: event is missing",
+                    failure.getMessage());
         }
     }
 
     @Test
-    void triggersAreNeverNull() throws IOException {
-        try (FakeApi api = FakeApi.json(200, Fixtures.event().replace(",\"triggers\":[]", ""))) {
-            Event event = client(api).events().get(REQUEST_ID);
-            assertTrue(event.getTriggers().isEmpty());
+    void anAiAgentMissingAFieldIsRefused() throws IOException {
+        String body = Fixtures.event(event -> {
+            ObjectNode visitor = at(event, "visitor");
+            visitor.put("kind", VisitorKind.AI_BOT);
+            visitor.putObject("ai").put("id", AiAgentId.GPTBOT).put("name", "GPTBot")
+                    .put("provider", AiProvider.OPENAI).put("provider_name", "OpenAI")
+                    .put("purpose", AiPurpose.TRAINING).put("runtime", AiRuntime.PROVIDER_CLOUD)
+                    .put("declared", true).putNull("verification");
+        });
+        try (FakeApi api = FakeApi.json(200, body)) {
+            FingerlyException failure = assertThrows(FingerlyException.class,
+                    () -> client(api).events().get(REQUEST_ID));
+            assertTrue(failure.getMessage().endsWith("event.visitor.ai.verification is null"),
+                    failure.getMessage());
         }
     }
 
@@ -257,9 +255,9 @@ class EventsServiceTest {
 
     @Test
     void pageExposesItsShape() throws IOException {
-        String body = "{\"rows\":[" + Fixtures.event() + "],\"page\":2,\"page_size\":20}";
+        String body = "{\"rows\":[" + Fixtures.eventObject() + "],\"page\":2,\"page_size\":20}";
         try (FakeApi api = FakeApi.json(200, body)) {
-            EventPage page = client(api).events().list();
+            EventList page = client(api).events().list();
 
             assertEquals(2, page.getPage());
             assertEquals(20, page.getPageSize());
@@ -280,11 +278,11 @@ class EventsServiceTest {
             FakeApi.respond(exchange, 200, Fixtures.event());
         })) {
             long started = System.nanoTime();
-            java.util.concurrent.CompletableFuture<Event> pending =
+            java.util.concurrent.CompletableFuture<EventRead> pending =
                     client(api).events().getAsync(REQUEST_ID);
             assertTrue((System.nanoTime() - started) / 1_000_000 < 200, "getAsync blocked");
             assertEquals(REQUEST_ID,
-                    pending.get(5, java.util.concurrent.TimeUnit.SECONDS).getRequestId());
+                    pending.get(5, java.util.concurrent.TimeUnit.SECONDS).getEvent().getRequestId());
         }
     }
 
@@ -315,11 +313,12 @@ class EventsServiceTest {
 
     @Test
     void keepsTheBodyAsTheJsonTextItArrivedAs() throws IOException {
-        String body = Fixtures.event("\"future_field\":{\"nested\":[1,2]},");
+        String body = Fixtures.event(event -> event.putObject("future_field").putArray("nested").add(1).add(2));
         try (FakeApi api = FakeApi.json(200, body)) {
-            Event event = client(api).events().get(REQUEST_ID);
-            assertEquals(body, event.getRawJson());
-            assertEquals(event.getRaw(), Json.MAPPER.readTree(event.getRawJson()));
+            EventRead read = client(api).events().get(REQUEST_ID);
+            assertEquals(body, read.getRawJson());
+            assertEquals(read.getRaw(), Json.MAPPER.readTree(read.getRawJson()));
+            assertEquals(read.getEvent().getRaw(), Json.MAPPER.readTree(read.getEvent().getRawJson()));
         }
         try (FakeApi api = FakeApi.json(200, "{\"rows\":[],\"page\":1,\"page_size\":50}")) {
             assertEquals("{\"rows\":[],\"page\":1,\"page_size\":50}",

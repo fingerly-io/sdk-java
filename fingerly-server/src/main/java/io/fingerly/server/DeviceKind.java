@@ -1,6 +1,6 @@
 package io.fingerly.server;
 
-/** The {@link Event#getDeviceKind()} values, as the exact strings the API sends. */
+/** The {@link EventDevice#getKind()} values, as the exact strings the API sends. */
 public final class DeviceKind {
 
     private DeviceKind() {}

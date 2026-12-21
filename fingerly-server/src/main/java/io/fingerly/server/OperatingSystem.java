@@ -1,7 +1,7 @@
 package io.fingerly.server;
 
 /**
- * The operating systems {@link Event#getOs()} can name, without a release.
+ * The operating systems {@link EventDevice#getOs()} can name, without a release.
  */
 public final class OperatingSystem {
 

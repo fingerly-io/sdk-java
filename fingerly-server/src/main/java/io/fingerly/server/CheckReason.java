@@ -1,7 +1,7 @@
 package io.fingerly.server;
 
 /**
- * The {@link Check#getReason()} values, as the exact strings the API sends.
+ * The {@link EventSignalGroup#getReason()} values, as the exact strings the API sends.
  *
  * <p>The server may add reasons, so compare with {@code equals} or
  * {@code switch} and keep a default branch for values not listed here.

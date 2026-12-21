@@ -1,7 +1,7 @@
 package io.fingerly.server;
 
 /**
- * The browsers {@link Event#getAgent()} can name. That field also names apps, crawlers, AI agents
+ * The browsers {@link EventDeviceAgent#getName()} can name. That field also names apps, crawlers, AI agents
  * and tools, so it is not a closed set: compare with these and let any other value through.
  */
 public final class Browser {

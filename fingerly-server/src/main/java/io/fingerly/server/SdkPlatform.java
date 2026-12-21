@@ -1,8 +1,8 @@
 package io.fingerly.server;
 
 /**
- * The SDKs {@link Event#getSdkPlatform()} can name. It is finer than the scoring profile in
- * {@link Event#getPlatform()}: a Flutter app on iOS is scored as iOS.
+ * The SDKs {@link EventSdk#getPlatform()} can name. It is finer than the scoring profile in
+ * {@link EventDevice#getPlatform()}: a Flutter app on iOS is scored as iOS.
  */
 public final class SdkPlatform {
 

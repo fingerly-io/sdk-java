@@ -2,6 +2,7 @@ package io.fingerly.server;
 
 import static io.fingerly.server.Fixtures.REQUEST_ID;
 import static io.fingerly.server.Fixtures.SECRET_KEY;
+import static io.fingerly.server.Fixtures.at;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -11,11 +12,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -46,19 +51,32 @@ class EventsVerifyTest {
         return "{\"error\":{\"status\":" + status + ",\"code\":\"" + code + "\",\"message\":\"m\"}}";
     }
 
-    /** An event whose fields are given as JSON members, aged {@code ageSeconds}. */
-    private static String event(long ageSeconds, String members) {
-        return event("\"" + Instant.now().minusSeconds(ageSeconds) + "\"", members);
+    /** An event read aged {@code ageSeconds}, changed by {@code edit}. */
+    private static String event(long ageSeconds, Consumer<ObjectNode> edit) {
+        return Fixtures.event(event -> {
+            event.put("occurred_at", Instant.now().minusSeconds(ageSeconds).toString());
+            edit.accept(event);
+        });
     }
 
-    private static String event(String occurredAt, String members) {
-        return "{\"request_id\":\"" + REQUEST_ID + "\""
-                + (occurredAt == null ? "" : ",\"occurred_at\":" + occurredAt)
-                + (members.isEmpty() ? "" : "," + members) + "}";
-    }
+    /** Identifiable as v1, tagged checkout, scored 12. */
+    private static final Consumer<ObjectNode> GOOD = event -> {
+        event.put("tag", "checkout");
+        at(event, "visitor").put("id", "v1").put("identifiable", true);
+        at(event, "risk").put("score", 12).put("level", SuspectLevel.LOW);
+    };
 
-    private static final String GOOD =
-            "\"visitor_id\":\"v1\",\"tag\":\"checkout\",\"suspect_score\":12,\"suspect_level\":\"low\"";
+    private static final Consumer<ObjectNode> UNIDENTIFIABLE = event -> {
+        GOOD.accept(event);
+        at(event, "visitor").putNull("id").put("identifiable", false).put("is_new", false)
+                .put("confidence", 0).putNull("first_seen_at").putNull("last_seen_at");
+    };
+
+    private static final Consumer<ObjectNode> UNSCORED = event -> {
+        GOOD.accept(event);
+        event.putNull("risk");
+        event.putNull("signals");
+    };
 
     /** A server answering the read with {@code read} and the consume with {@code consume}. */
     private static FakeApi api(int readStatus, String read, int consumeStatus, String consume)
@@ -175,7 +193,7 @@ class EventsVerifyTest {
 
             assertTrue(result.isOk());
             assertEquals("", result.getReason());
-            assertEquals("v1", result.getEvent().getVisitorId());
+            assertEquals(Optional.of("v1"), result.getEvent().getVisitor().getId());
             assertEquals(2, api.callCount());
             assertEquals("GET", api.requests.get(0).method);
             assertEquals(EVENT, api.requests.get(0).path);
@@ -187,13 +205,15 @@ class EventsVerifyTest {
 
     @Test
     void verifyLeavesScorePolicyToTheCaller() throws IOException {
-        String high = "\"visitor_id\":\"v1\",\"suspect_score\":99,\"suspect_level\":\"high\","
-                + "\"triggers\":[{\"signal\":\"tampering\"}]";
+        Consumer<ObjectNode> high = event -> {
+            GOOD.accept(event);
+            at(event, "risk").put("score", 99).put("level", SuspectLevel.HIGH);
+        };
         try (FakeApi api = api(200, event(10, high), 200, CONSUMED)) {
             VerifyResult result = client(api.url()).events().verify(REQUEST_ID);
 
             assertTrue(result.isOk());
-            assertEquals("high", result.getEvent().getSuspectLevel());
+            assertEquals(SuspectLevel.HIGH, result.getEvent().getRisk().orElseThrow().getLevel());
         }
     }
 
@@ -266,21 +286,21 @@ class EventsVerifyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"\"yesterday\"", "\"\"", "12", "null"})
-    void verifyUnreadableTimeIsTooOld(String occurredAt) throws IOException {
-        try (FakeApi api = api(200, event(occurredAt, GOOD), 200, CONSUMED)) {
-            VerifyResult result = client(api.url()).events().verify(REQUEST_ID);
+    @ValueSource(strings = {"\"yesterday\"", "\"\"", "12", "null", "missing"})
+    void verifyRefusesAnUnreadableTimeWithoutConsuming(String occurredAt) throws IOException {
+        String body = event(10, event -> {
+            GOOD.accept(event);
+            if (occurredAt.equals("missing")) {
+                event.remove("occurred_at");
+            } else {
+                event.set("occurred_at", Json.tree(occurredAt.getBytes(StandardCharsets.UTF_8)));
+            }
+        });
+        try (FakeApi api = api(200, body, 200, CONSUMED)) {
+            FingerlyException failure = assertThrows(FingerlyException.class,
+                    () -> client(api.url()).events().verify(REQUEST_ID));
 
-            assertEquals("too_old", result.getReason());
-            assertNotNull(result.getEvent());
-            assertEquals(0, consumeCount(api));
-        }
-    }
-
-    @Test
-    void verifyMissingTimeIsTooOld() throws IOException {
-        try (FakeApi api = api(200, event(null, GOOD), 200, CONSUMED)) {
-            assertEquals("too_old", client(api.url()).events().verify(REQUEST_ID).getReason());
+            assertTrue(failure.getMessage().contains("event.occurred_at"), failure.getMessage());
             assertEquals(0, consumeCount(api));
         }
     }
@@ -305,7 +325,10 @@ class EventsVerifyTest {
 
     @Test
     void verifyUntaggedEventMismatchesAnyTag() throws IOException {
-        String untagged = "\"visitor_id\":\"v1\",\"suspect_score\":12";
+        Consumer<ObjectNode> untagged = event -> {
+            GOOD.accept(event);
+            event.putNull("tag");
+        };
         try (FakeApi api = api(200, event(10, untagged), 200, CONSUMED)) {
             VerifyResult result = client(api.url()).events()
                     .verify(REQUEST_ID, VerifyOptions.builder().tag("checkout").build());
@@ -322,10 +345,9 @@ class EventsVerifyTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"\"visitor_id\":\"\",\"suspect_score\":12", "\"suspect_score\":12"})
-    void verifyUnidentifiable(String members) throws IOException {
-        try (FakeApi api = api(200, event(10, members), 200, CONSUMED)) {
+    @Test
+    void verifyUnidentifiable() throws IOException {
+        try (FakeApi api = api(200, event(10, UNIDENTIFIABLE), 200, CONSUMED)) {
             VerifyResult result = client(api.url()).events().verify(REQUEST_ID);
 
             assertEquals("unidentifiable", result.getReason());
@@ -333,10 +355,9 @@ class EventsVerifyTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"\"visitor_id\":\"v1\",\"suspect_score\":null", "\"visitor_id\":\"v1\""})
-    void verifyUnscored(String members) throws IOException {
-        try (FakeApi api = api(200, event(10, members), 200, CONSUMED)) {
+    @Test
+    void verifyUnscored() throws IOException {
+        try (FakeApi api = api(200, event(10, UNSCORED), 200, CONSUMED)) {
             VerifyResult result = client(api.url()).events().verify(REQUEST_ID);
 
             assertEquals("unscored", result.getReason());
@@ -352,7 +373,7 @@ class EventsVerifyTest {
 
             assertFalse(result.isOk());
             assertEquals("already_consumed", result.getReason());
-            assertEquals("v1", result.getEvent().getVisitorId());
+            assertEquals(Optional.of("v1"), result.getEvent().getVisitor().getId());
             assertEquals(1, consumeCount(api));
         }
     }
@@ -380,7 +401,12 @@ class EventsVerifyTest {
 
     @Test
     void verifyChecksInOrder() throws IOException {
-        String bad = "\"visitor_id\":\"\",\"tag\":\"other\"";
+        Consumer<ObjectNode> bad = event -> {
+            UNIDENTIFIABLE.accept(event);
+            event.putNull("risk");
+            event.putNull("signals");
+            event.put("tag", "other");
+        };
         VerifyOptions tagged = VerifyOptions.builder().tag("checkout").build();
         try (FakeApi api = api(200, event(4000, bad), 200, CONSUMED)) {
             assertEquals("too_old", client(api.url()).events().verify(REQUEST_ID, tagged).getReason());

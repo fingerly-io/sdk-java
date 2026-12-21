@@ -11,6 +11,10 @@ import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import java.io.IOException;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.function.Consumer;
 
 /**
  * The SDK's Jackson configuration, kept in one place.
@@ -62,13 +66,23 @@ final class Json {
                     return null;
                 }
                 try {
-                    return Instant.parse(text);
+                    return rfc3339(text);
                 } catch (RuntimeException cause) {
                     throw new IOException("Not an RFC 3339 timestamp: " + text, cause);
                 }
             }
         });
         return module;
+    }
+
+    /**
+     * Reads an RFC 3339 time with any offset. {@code Instant.parse} accepts
+     * only {@code Z} on Java 11, so the offset form is parsed explicitly.
+     *
+     * @throws DateTimeParseException if the text is not an RFC 3339 time
+     */
+    static Instant rfc3339(String text) {
+        return OffsetDateTime.parse(text, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant();
     }
 
     /**
@@ -87,8 +101,30 @@ final class Json {
     }
 
     /**
+     * Checks a decoded tree against the shape the API promises, then converts
+     * it into one of the SDK's types.
+     *
+     * @throws FingerlyException if a key the API always sends is missing, is
+     *     null where it never is, or has the wrong type. The message names
+     *     the key, never its value.
+     */
+    static <T> T convert(JsonNode tree, Class<T> type, Consumer<Shape> shape) {
+        if (tree == null || !tree.isObject()) {
+            throw new FingerlyException(
+                    "Fingerly API returned an unexpected " + type.getSimpleName());
+        }
+        try {
+            shape.accept(Shape.of(tree, ""));
+        } catch (Shape.Invalid invalid) {
+            throw new FingerlyException("Fingerly API returned an unexpected "
+                    + type.getSimpleName() + ": " + invalid.getMessage());
+        }
+        return convert(tree, type);
+    }
+
+    /**
      * Converts a decoded tree into one of the SDK's types, every one of which
-     * is a JSON object.
+     * is a JSON object, with no check of its shape beyond what binding does.
      *
      * @throws FingerlyException if the tree does not fit the type, including
      *     an empty body or a JSON {@code null}, which Jackson would otherwise

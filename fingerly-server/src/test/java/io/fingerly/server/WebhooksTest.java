@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -144,7 +145,7 @@ class WebhooksTest {
     void parsesTheEnvelope() {
         byte[] body = ("{"
                 + "\"id\":\"01a0a851-0c4e-7f23-b8d1-6e2f94c0a7b5\","
-                + "\"type\":\"identification.completed\","
+                + "\"type\":\"webhook.test\","
                 + "\"version\":1,"
                 + "\"organization_id\":\"01a0a7f2-3c18-7b40-8d2e-5f6a9b1c0d37\","
                 + "\"environment\":\"live\","
@@ -155,14 +156,43 @@ class WebhooksTest {
         WebhookEvent event = Webhooks.parse(body);
 
         assertEquals("01a0a851-0c4e-7f23-b8d1-6e2f94c0a7b5", event.getId());
-        assertEquals("identification.completed", event.getType());
+        assertEquals(WebhookEventType.WEBHOOK_TEST, event.getType());
         assertEquals(1, event.getVersion());
         assertEquals("01a0a7f2-3c18-7b40-8d2e-5f6a9b1c0d37", event.getOrganizationId());
         assertEquals("{\"request_id\":\"01a0a84b\",\"level\":\"high\"}", event.getDataJson());
         assertEquals("live", event.getEnvironment());
         assertEquals(Instant.parse("2026-09-16T09:41:12Z"), event.getCreatedAt());
-        // Data stays a tree, so a new event type needs no SDK upgrade.
+        // Data of any type but the three typed ones stays a tree, so a new
+        // event type needs no SDK upgrade.
         assertEquals("high", event.getData().path("level").asText());
+        assertFalse(event.getEvent().isPresent());
+        assertFalse(event.getRefusal().isPresent());
+    }
+
+    @Test
+    void typesTheDataOfTheIdentificationEvents() {
+        String completed = "{\"id\":\"evt\",\"type\":\"" + WebhookEventType.VISITOR_SUSPECT + "\","
+                + "\"version\":1,\"organization_id\":\"org\",\"environment\":\"live\","
+                + "\"created_at\":\"2026-09-16T09:41:12.482+00:00\",\"data\":" + Fixtures.eventObject() + "}";
+        WebhookEvent suspect = Webhooks.parse(completed.getBytes(StandardCharsets.UTF_8));
+        assertEquals(Fixtures.REQUEST_ID, suspect.getEvent().orElseThrow().getRequestId());
+        assertEquals(Instant.parse("2026-09-16T09:41:12.482Z"), suspect.getCreatedAt());
+        assertEquals(suspect.getData(), suspect.getEvent().orElseThrow().getRaw());
+
+        String refused = Fixtures.body("webhook_refused").toString();
+        Refusal refusal = Webhooks.parse(refused.getBytes(StandardCharsets.UTF_8)).getRefusal().orElseThrow();
+        assertEquals(RefusalReason.RATE_LIMITED, refusal.getReason());
+        assertEquals(RateLimitScope.KEY, refusal.getScope().orElseThrow());
+    }
+
+    @Test
+    void refusesARefusalMissingAKey() {
+        ObjectNode refused = Fixtures.body("webhook_refused");
+        ((ObjectNode) refused.path("data")).remove("suppressed");
+        FingerlyException failure = assertThrows(FingerlyException.class,
+                () -> Webhooks.parse(refused.toString().getBytes(StandardCharsets.UTF_8)));
+        assertEquals("Fingerly API returned an unexpected Refusal: suppressed is missing",
+                failure.getMessage());
     }
 
     @Test

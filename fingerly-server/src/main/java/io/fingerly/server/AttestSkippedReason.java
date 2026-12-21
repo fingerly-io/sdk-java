@@ -2,7 +2,7 @@ package io.fingerly.server;
 
 /**
  * Why a native SDK sent no attestation, as the exact strings of
- * {@code attestation.attest_skipped} in {@link Event#getDocument()}.
+ * {@code attestation.attest_skipped} in {@link EventRead#getDocument()}.
  * The app reports it about itself; it is diagnostic only and never changes
  * the score.
  */
